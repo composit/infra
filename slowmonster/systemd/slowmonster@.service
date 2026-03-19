@@ -1,0 +1,26 @@
+[Unit]
+Description=Slowmonster gRPC server (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=slowmonster
+Group=slowmonster
+ExecStart=/opt/slowmonster/server-%i
+EnvironmentFile=/opt/slowmonster/%i.env
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=slowmonster-%i
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/slowmonster
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
