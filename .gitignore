@@ -1,0 +1,22 @@
+.env
+
+# Terraform
+tf/.terraform/
+tf/terraform.tfstate
+tf/terraform.tfstate.backup
+tf/*.tfvars
+!tf/terraform.tfvars.example
+tf/output.txt
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Docker
+docker-compose.override.yml
+.dockerignore
+
+# Local development
+dev/.env
+
