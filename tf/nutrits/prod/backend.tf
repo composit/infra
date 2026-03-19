@@ -2,7 +2,7 @@
 
 terraform {
   backend "s3" {
-    bucket       = "nutrits-terraform-state"
+    bucket       = "mr-mattr-terraform-state"
     key          = "v2/environments/prod/terraform.tfstate"
     region       = "us-east-1"
     use_lockfile = true
