@@ -14,7 +14,7 @@ compute_s3_hash() {
     local tmpfile
     tmpfile=$(mktemp)
     if ! aws s3 cp "s3://$bucket/$key" "$tmpfile" --quiet; then
-        echo -e "${RED}Error: Failed to download s3://$bucket/$key${NC}" >&2
+        echo "Error: Failed to download s3://$bucket/$key" >&2
         rm -f "$tmpfile"
         return 1
     fi
