@@ -1,5 +1,5 @@
 .PHONY: help dev dev-up dev-down dev-restart dev-logs dev-status dev-clean dev-rebuild \
-        loki-build loki-publish fmt deploy tf-plan tf-apply check-tools psql
+        loki-build loki-publish deploy tf-plan tf-apply check-tools psql
 
 # Default target
 help:
@@ -107,12 +107,8 @@ loki-build:
 loki-publish: loki-build
 	@echo "Publishing Loki forwarder to S3..."
 	$(eval VERSION := $(or $(LOKI_VERSION),latest))
-	aws s3 cp tf/loki_forwarder.zip s3://nutrits-artifacts/loki-forwarder/$(VERSION)/loki_forwarder.zip
+	aws-vault exec admin -- aws s3 cp tf/loki_forwarder.zip s3://nutrits-artifacts/loki-forwarder/$(VERSION)/loki_forwarder.zip
 	@echo "Published loki-forwarder version: $(VERSION)"
-
-fmt:
-	@echo "Formatting Go code..."
-	cd server && gofumpt -l -w .
 
 # =============================================================================
 # Deploy
@@ -141,8 +137,3 @@ check-tools:
 	@command -v terraform >/dev/null 2>&1 || { echo "terraform is not installed"; exit 1; }
 	@command -v aws-vault >/dev/null 2>&1 || { echo "aws-vault is not installed"; exit 1; }
 	@echo "All required tools are installed"
-
-clean:
-	@echo "Cleaning build artifacts..."
-	rm -f tf/bootstrap tf/loki_forwarder.zip
-	@echo "Build artifacts cleaned"
