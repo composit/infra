@@ -6,13 +6,13 @@ resource "aws_security_group" "bastion_sg" {
   description = "Security group for shared database bastion host"
   vpc_id      = aws_vpc.main.id
 
-  # Allow SSH from anywhere
+  # Allow SSH from Tailscale network only
   ingress {
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-    description = "SSH access"
+    cidr_blocks = ["100.64.0.0/10"]
+    description = "SSH access via Tailscale"
   }
 
   # Allow all outbound traffic
@@ -67,6 +67,41 @@ resource "aws_iam_role_policy_attachment" "bastion_ssm" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
+# Allow bastion to read secrets (Tailscale auth key, app configs)
+resource "aws_iam_role_policy" "bastion_secrets" {
+  name = "${var.project_name}-shared-bastion-secrets"
+  role = aws_iam_role.bastion_role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "secretsmanager:GetSecretValue"
+        ]
+        Resource = [
+          aws_secretsmanager_secret.tailscale_auth_key.arn,
+        ]
+      }
+    ]
+  })
+}
+
+# Tailscale auth key in Secrets Manager
+resource "aws_secretsmanager_secret" "tailscale_auth_key" {
+  name = "${var.project_name}-shared-tailscale-auth-key"
+
+  tags = {
+    Name = "${var.project_name}-shared-tailscale-auth-key"
+  }
+}
+
+resource "aws_secretsmanager_secret_version" "tailscale_auth_key" {
+  secret_id     = aws_secretsmanager_secret.tailscale_auth_key.id
+  secret_string = var.tailscale_auth_key
+}
+
 # Instance profile for bastion
 resource "aws_iam_instance_profile" "bastion_profile" {
   name = "${var.project_name}-shared-bastion-profile"
@@ -112,6 +147,17 @@ resource "aws_instance" "bastion" {
 
     # Install PostgreSQL client
     yum install -y postgresql15
+
+    # Install Tailscale
+    curl -fsSL https://tailscale.com/install.sh | sh
+
+    # Retrieve auth key from Secrets Manager and join tailnet
+    TAILSCALE_AUTH_KEY=$(aws secretsmanager get-secret-value \
+      --secret-id ${aws_secretsmanager_secret.tailscale_auth_key.id} \
+      --query SecretString --output text \
+      --region ${var.aws_region})
+
+    tailscale up --authkey="$TAILSCALE_AUTH_KEY" --ssh
   EOF
 
   tags = {

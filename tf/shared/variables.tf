@@ -47,3 +47,9 @@ variable "skip_final_snapshot" {
   type        = bool
   default     = true
 }
+
+variable "tailscale_auth_key" {
+  description = "Tailscale auth key for bastion to join tailnet"
+  type        = string
+  sensitive   = true
+}

@@ -206,7 +206,11 @@ compute_s3_hash() {
     local key="$2"
     local tmpfile
     tmpfile=$(mktemp)
-    aws-vault exec admin -- aws s3 cp "s3://$bucket/$key" "$tmpfile" --quiet
+    if ! aws-vault exec admin -- aws s3 cp "s3://$bucket/$key" "$tmpfile" --quiet; then
+        echo -e "${RED}Error: Failed to download s3://$bucket/$key${NC}" >&2
+        rm -f "$tmpfile"
+        return 1
+    fi
     openssl dgst -sha256 -binary "$tmpfile" | openssl enc -base64
     rm -f "$tmpfile"
 }

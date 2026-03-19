@@ -16,7 +16,3 @@ tf/output.txt
 # Docker
 docker-compose.override.yml
 .dockerignore
-
-# Local development
-dev/.env
-
