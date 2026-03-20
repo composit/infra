@@ -1,27 +1,15 @@
-# bootstrap
-```bash
-cd tf/backend-bootstrap
-terraform plan
-terraform apply
-```
-
-# deploy shared
+# deploy shared infra changes
 ```bash
 cd tf/shared
 terraform plan
 terraform apply
 ```
 
-# deploy environment
+# deploy environment infra changes
 ```bash
 cd tf/nutrits/\[prod\|staging]
 terraform plan
 terraform apply
-```
-
-# deploy ui
-```bash
-./nutrits/scripts/deploy-ui.sh
 ```
 
 # get website url

@@ -183,6 +183,19 @@ output "artifacts_bucket_arn" {
   value       = aws_s3_bucket.artifacts.arn
 }
 
+# CI Deploy
+output "ci_deploy_access_key_id" {
+  description = "Access key ID for sr.ht CI deployment"
+  value       = aws_iam_access_key.ci_deploy.id
+  sensitive   = true
+}
+
+output "ci_deploy_secret_access_key" {
+  description = "Secret access key for sr.ht CI deployment"
+  value       = aws_iam_access_key.ci_deploy.secret
+  sensitive   = true
+}
+
 # AWS Account/Region info
 output "aws_account_id" {
   description = "AWS Account ID"
