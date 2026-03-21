@@ -47,7 +47,7 @@ module "app" {
   invite_code              = var.invite_code
   cors_allowed_origin      = var.cors_allowed_origin
   usda_api_key             = var.usda_api_key
-  artifact_bucket = data.terraform_remote_state.shared.outputs.artifacts_bucket_name
+  artifact_bucket          = data.terraform_remote_state.shared.outputs.artifacts_bucket_name
 }
 
 # Frontend Module
