@@ -691,6 +691,8 @@ resource "aws_api_gateway_integration_response" "cors_options_integration_respon
     "method.response.header.Access-Control-Allow-Methods" = "'${each.value.methods}'"
     "method.response.header.Access-Control-Allow-Origin"  = "'${var.cors_allowed_origin}'"
   }
+
+  depends_on = [aws_api_gateway_integration.cors_options_integration]
 }
 
 # Method responses for actual methods
