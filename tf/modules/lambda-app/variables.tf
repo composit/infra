@@ -125,22 +125,3 @@ variable "artifact_bucket" {
   type        = string
 }
 
-variable "server_artifact_key" {
-  description = "S3 key for the main Lambda function zip"
-  type        = string
-}
-
-variable "server_artifact_hash" {
-  description = "Base64-encoded SHA256 hash of the main Lambda zip (for change detection)"
-  type        = string
-}
-
-variable "usda_mcp_artifact_key" {
-  description = "S3 key for the USDA MCP Lambda function zip"
-  type        = string
-}
-
-variable "usda_mcp_artifact_hash" {
-  description = "Base64-encoded SHA256 hash of the USDA MCP Lambda zip (for change detection)"
-  type        = string
-}

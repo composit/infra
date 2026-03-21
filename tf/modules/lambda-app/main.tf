@@ -304,15 +304,14 @@ resource "aws_iam_role_policy_attachment" "api_gateway_cloudwatch" {
 # ============================================================================
 
 resource "aws_lambda_function" "bedrock_processor" {
-  s3_bucket        = var.artifact_bucket
-  s3_key           = var.server_artifact_key
-  function_name    = "${var.project_name}-${var.environment}-bedrock-processor"
-  role             = aws_iam_role.bedrock_lambda_role.arn
-  handler          = "bootstrap"
-  runtime          = "provided.al2023"
-  timeout          = 120
-  memory_size      = 512
-  source_code_hash = var.server_artifact_hash
+  s3_bucket     = var.artifact_bucket
+  s3_key        = "server/initial/function.zip"
+  function_name = "${var.project_name}-${var.environment}-bedrock-processor"
+  role          = aws_iam_role.bedrock_lambda_role.arn
+  handler       = "bootstrap"
+  runtime       = "provided.al2023"
+  timeout       = 120
+  memory_size   = 512
 
   vpc_config {
     subnet_ids         = var.private_subnet_ids
@@ -339,6 +338,10 @@ resource "aws_lambda_function" "bedrock_processor" {
     }
   }
 
+  lifecycle {
+    ignore_changes = [s3_key, source_code_hash]
+  }
+
   depends_on = [
     aws_iam_role_policy_attachment.lambda_basic_execution,
     aws_iam_role_policy_attachment.lambda_vpc_execution,
@@ -346,20 +349,23 @@ resource "aws_lambda_function" "bedrock_processor" {
 }
 
 resource "aws_lambda_function" "usda_mcp" {
-  s3_bucket        = var.artifact_bucket
-  s3_key           = var.usda_mcp_artifact_key
-  function_name    = "${var.project_name}-${var.environment}-usda-nutrition-mcp"
-  role             = aws_iam_role.usda_mcp_lambda_role.arn
-  handler          = "bootstrap"
-  runtime          = "provided.al2023"
-  timeout          = 30
-  memory_size      = 256
-  source_code_hash = var.usda_mcp_artifact_hash
+  s3_bucket     = var.artifact_bucket
+  s3_key        = "usda-mcp/initial/usda-mcp-function.zip"
+  function_name = "${var.project_name}-${var.environment}-usda-nutrition-mcp"
+  role          = aws_iam_role.usda_mcp_lambda_role.arn
+  handler       = "bootstrap"
+  runtime       = "provided.al2023"
+  timeout       = 30
+  memory_size   = 256
 
   environment {
     variables = {
       USDA_API_KEY = var.usda_api_key
     }
+  }
+
+  lifecycle {
+    ignore_changes = [s3_key, source_code_hash]
   }
 
   depends_on = [

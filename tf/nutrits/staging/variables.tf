@@ -71,30 +71,6 @@ variable "grafana_loki_api_key" {
 }
 
 # Artifact versions
-variable "server_version" {
-  description = "Version (git SHA) of the server Lambda artifact"
-  type        = string
-  default     = "latest"
-}
-
-variable "server_hash" {
-  description = "Base64-encoded SHA256 of the server Lambda zip"
-  type        = string
-  default     = ""
-}
-
-variable "usda_mcp_version" {
-  description = "Version (git SHA) of the USDA MCP Lambda artifact"
-  type        = string
-  default     = "latest"
-}
-
-variable "usda_mcp_hash" {
-  description = "Base64-encoded SHA256 of the USDA MCP Lambda zip"
-  type        = string
-  default     = ""
-}
-
 variable "loki_forwarder_version" {
   description = "Version (git SHA) of the Loki forwarder Lambda artifact"
   type        = string

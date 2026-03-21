@@ -47,11 +47,7 @@ module "app" {
   invite_code              = var.invite_code
   cors_allowed_origin      = var.cors_allowed_origin
   usda_api_key             = var.usda_api_key
-  artifact_bucket        = data.terraform_remote_state.shared.outputs.artifacts_bucket_name
-  server_artifact_key    = "server/${var.server_version}/function.zip"
-  server_artifact_hash   = var.server_hash
-  usda_mcp_artifact_key  = "usda-mcp/${var.usda_mcp_version}/usda-mcp-function.zip"
-  usda_mcp_artifact_hash = var.usda_mcp_hash
+  artifact_bucket = data.terraform_remote_state.shared.outputs.artifacts_bucket_name
 }
 
 # Frontend Module
