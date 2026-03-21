@@ -55,14 +55,15 @@ resource "aws_iam_role_policy_attachment" "loki_forwarder_basic_execution" {
 
 # Loki forwarder Lambda function
 resource "aws_lambda_function" "loki_forwarder" {
-  filename         = var.loki_forwarder_source_path
+  s3_bucket        = var.artifact_bucket
+  s3_key           = var.loki_forwarder_artifact_key
   function_name    = "${var.project_name}-${var.environment}-loki-forwarder"
   role             = aws_iam_role.loki_forwarder_role.arn
   handler          = "loki_forwarder.handler"
   runtime          = "python3.12"
   timeout          = 30
   memory_size      = 128
-  source_code_hash = filebase64sha256(var.loki_forwarder_source_path)
+  source_code_hash = var.loki_forwarder_artifact_hash
 
   environment {
     variables = {

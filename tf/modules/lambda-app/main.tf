@@ -304,14 +304,15 @@ resource "aws_iam_role_policy_attachment" "api_gateway_cloudwatch" {
 # ============================================================================
 
 resource "aws_lambda_function" "bedrock_processor" {
-  filename         = var.lambda_source_path
+  s3_bucket        = var.artifact_bucket
+  s3_key           = var.server_artifact_key
   function_name    = "${var.project_name}-${var.environment}-bedrock-processor"
   role             = aws_iam_role.bedrock_lambda_role.arn
   handler          = "bootstrap"
   runtime          = "provided.al2023"
   timeout          = 120
   memory_size      = 512
-  source_code_hash = filebase64sha256(var.lambda_source_path)
+  source_code_hash = var.server_artifact_hash
 
   vpc_config {
     subnet_ids         = var.private_subnet_ids
@@ -345,14 +346,15 @@ resource "aws_lambda_function" "bedrock_processor" {
 }
 
 resource "aws_lambda_function" "usda_mcp" {
-  filename         = var.usda_mcp_source_path
+  s3_bucket        = var.artifact_bucket
+  s3_key           = var.usda_mcp_artifact_key
   function_name    = "${var.project_name}-${var.environment}-usda-nutrition-mcp"
   role             = aws_iam_role.usda_mcp_lambda_role.arn
   handler          = "bootstrap"
   runtime          = "provided.al2023"
   timeout          = 30
   memory_size      = 256
-  source_code_hash = filebase64sha256(var.usda_mcp_source_path)
+  source_code_hash = var.usda_mcp_artifact_hash
 
   environment {
     variables = {
