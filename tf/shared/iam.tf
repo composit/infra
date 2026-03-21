@@ -88,3 +88,23 @@ resource "aws_iam_user_policy_attachment" "cli_logs_reader_attachment" {
 resource "aws_iam_access_key" "cloudwatch_cli_key" {
   user = aws_iam_user.cloudwatch_cli_reader.name
 }
+
+# Console admin user for AWS web UI access
+resource "aws_iam_user" "console_admin" {
+  name = var.console_admin_username
+  path = "/"
+
+  tags = {
+    Purpose = "AWS Console admin access"
+  }
+}
+
+resource "aws_iam_user_login_profile" "console_admin" {
+  user                    = aws_iam_user.console_admin.name
+  password_reset_required = true
+}
+
+resource "aws_iam_user_policy_attachment" "console_admin" {
+  user       = aws_iam_user.console_admin.name
+  policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
+}

@@ -53,3 +53,8 @@ variable "tailscale_auth_key" {
   type        = string
   sensitive   = true
 }
+
+variable "console_admin_username" {
+  description = "Username for the AWS console admin IAM user"
+  type        = string
+}

@@ -59,8 +59,8 @@ resource "aws_lambda_function" "loki_forwarder" {
   s3_key           = var.loki_forwarder_artifact_key
   function_name    = "${var.project_name}-${var.environment}-loki-forwarder"
   role             = aws_iam_role.loki_forwarder_role.arn
-  handler          = "loki_forwarder.handler"
-  runtime          = "python3.12"
+  handler          = "bootstrap"
+  runtime          = "provided.al2023"
   timeout          = 30
   memory_size      = 128
   source_code_hash = var.loki_forwarder_artifact_hash

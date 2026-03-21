@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
@@ -125,7 +126,8 @@ func handler(ctx context.Context, event events.CloudwatchLogsEvent) (LambdaRespo
 
 func sendToLoki(payload []byte) error {
 	// Create HTTP request
-	req, err := http.NewRequest("POST", lokiURL, bytes.NewReader(payload))
+	pushURL := strings.TrimRight(lokiURL, "/") + "/loki/api/v1/push"
+	req, err := http.NewRequest("POST", pushURL, bytes.NewReader(payload))
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}

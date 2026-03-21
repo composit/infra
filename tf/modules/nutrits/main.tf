@@ -932,6 +932,8 @@ resource "aws_api_gateway_deployment" "nutrits_deployment" {
       aws_api_gateway_method.user_goals_put.id,
       # CORS OPTIONS methods (consolidated - use values to get all IDs)
       [for k, v in aws_api_gateway_method.cors_options : v.id],
+      # CORS OPTIONS integration responses
+      [for k, v in aws_api_gateway_integration_response.cors_options_integration_response : v.id],
     ]))
   }
 
@@ -991,6 +993,13 @@ resource "aws_api_gateway_method_settings" "login" {
     logging_level          = "INFO"
     metrics_enabled        = true
   }
+}
+
+# Store API Gateway URL in SSM for CI to read during frontend builds
+resource "aws_ssm_parameter" "api_gateway_url" {
+  name  = "/${var.project_name}/${var.environment}/api-gateway-url"
+  type  = "String"
+  value = aws_api_gateway_stage.main.invoke_url
 }
 
 resource "aws_api_gateway_method_settings" "register" {
