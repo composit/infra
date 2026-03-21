@@ -19,7 +19,7 @@ provider "aws" {
 data "terraform_remote_state" "shared" {
   backend = "s3"
   config = {
-    bucket = "nutrits-terraform-state"
+    bucket = "mr-mattr-terraform-state"
     key    = "v2/shared/terraform.tfstate"
     region = "us-east-1"
   }
@@ -27,7 +27,7 @@ data "terraform_remote_state" "shared" {
 
 # Lambda App Module
 module "app" {
-  source = "../../modules/lambda-app"
+  source = "../../modules/nutrits"
 
   environment              = var.environment
   project_name             = var.project_name
