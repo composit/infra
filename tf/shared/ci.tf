@@ -85,6 +85,30 @@ resource "aws_iam_policy" "ci_deploy" {
           "cloudfront:ListInvalidations"
         ]
         Resource = local.ci_cloudfront_distributions
+      },
+      # Read shared config from SSM (e.g. bastion instance ID)
+      {
+        Sid    = "SSMGetParameters"
+        Effect = "Allow"
+        Action = [
+          "ssm:GetParameter"
+        ]
+        Resource = [
+          "arn:aws:ssm:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:parameter/shared/*"
+        ]
+      },
+      # Deploy to bastion via SSM
+      {
+        Sid    = "SSMSendCommand"
+        Effect = "Allow"
+        Action = [
+          "ssm:SendCommand",
+          "ssm:GetCommandInvocation"
+        ]
+        Resource = [
+          "arn:aws:ssm:${data.aws_region.current.name}::document/AWS-RunShellScript",
+          aws_instance.bastion.arn
+        ]
       }
     ]
   })

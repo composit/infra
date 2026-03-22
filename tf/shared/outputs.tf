@@ -207,14 +207,8 @@ output "aws_region" {
   value       = data.aws_region.current.name
 }
 
-# Console admin
-output "console_admin_username" {
-  description = "Console admin IAM username"
-  value       = aws_iam_user.console_admin.name
-}
-
-output "console_admin_password" {
-  description = "Console admin initial password (must be changed on first login)"
-  value       = aws_iam_user_login_profile.console_admin.password
-  sensitive   = true
+# Identity Center
+output "sso_start_url" {
+  description = "IAM Identity Center portal URL for SSO login"
+  value       = "https://${tolist(data.aws_ssoadmin_instances.this.identity_store_ids)[0]}.awsapps.com/start"
 }

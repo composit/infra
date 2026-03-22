@@ -168,3 +168,10 @@ resource "aws_instance" "bastion" {
     ignore_changes = [user_data]
   }
 }
+
+# Store bastion instance ID in SSM so deploy scripts can look it up
+resource "aws_ssm_parameter" "bastion_instance_id" {
+  name  = "/shared/bastion-instance-id"
+  type  = "String"
+  value = aws_instance.bastion.id
+}

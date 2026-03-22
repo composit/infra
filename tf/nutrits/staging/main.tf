@@ -19,7 +19,7 @@ provider "aws" {
 data "terraform_remote_state" "shared" {
   backend = "s3"
   config = {
-    bucket = "mr-mattr-terraform-state"
+    bucket = "botpile-terraform-state"
     key    = "v2/shared/terraform.tfstate"
     region = "us-east-1"
   }

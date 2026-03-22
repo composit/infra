@@ -54,7 +54,18 @@ variable "tailscale_auth_key" {
   sensitive   = true
 }
 
-variable "console_admin_username" {
-  description = "Username for the AWS console admin IAM user"
+# Identity Center admin user
+variable "admin_email" {
+  description = "Email address for the Identity Center admin user"
+  type        = string
+}
+
+variable "admin_given_name" {
+  description = "Given (first) name for the Identity Center admin user"
+  type        = string
+}
+
+variable "admin_family_name" {
+  description = "Family (last) name for the Identity Center admin user"
   type        = string
 }

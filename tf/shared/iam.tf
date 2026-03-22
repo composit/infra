@@ -89,22 +89,54 @@ resource "aws_iam_access_key" "cloudwatch_cli_key" {
   user = aws_iam_user.cloudwatch_cli_reader.name
 }
 
-# Console admin user for AWS web UI access
-resource "aws_iam_user" "console_admin" {
-  name = var.console_admin_username
-  path = "/"
+# ==========================================================================
+# IAM Identity Center (SSO)
+# ==========================================================================
 
-  tags = {
-    Purpose = "AWS Console admin access"
+data "aws_ssoadmin_instances" "this" {}
+
+locals {
+  sso_instance_arn   = tolist(data.aws_ssoadmin_instances.this.arns)[0]
+  identity_store_id  = tolist(data.aws_ssoadmin_instances.this.identity_store_ids)[0]
+}
+
+# Permission set: full admin access with 4-hour sessions
+resource "aws_ssoadmin_permission_set" "admin" {
+  name             = "AdministratorAccess"
+  instance_arn     = local.sso_instance_arn
+  session_duration = "PT4H"
+}
+
+resource "aws_ssoadmin_managed_policy_attachment" "admin" {
+  instance_arn       = local.sso_instance_arn
+  permission_set_arn = aws_ssoadmin_permission_set.admin.arn
+  managed_policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
+}
+
+# Admin user in the Identity Center directory
+resource "aws_identitystore_user" "admin" {
+  identity_store_id = local.identity_store_id
+
+  display_name = "botpile"
+  user_name    = "botpile"
+
+  name {
+    given_name  = var.admin_given_name
+    family_name = var.admin_family_name
+  }
+
+  emails {
+    value   = var.admin_email
+    primary = true
   }
 }
 
-resource "aws_iam_user_login_profile" "console_admin" {
-  user                    = aws_iam_user.console_admin.name
-  password_reset_required = true
-}
-
-resource "aws_iam_user_policy_attachment" "console_admin" {
-  user       = aws_iam_user.console_admin.name
-  policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
+# Assign admin user to the admin permission set for this account
+resource "aws_ssoadmin_account_assignment" "admin" {
+  instance_arn       = local.sso_instance_arn
+  permission_set_arn = aws_ssoadmin_permission_set.admin.arn
+  principal_id       = aws_identitystore_user.admin.user_id
+  principal_type     = "USER"
+  target_id          = data.aws_caller_identity.current.account_id
+  target_type        = "AWS_ACCOUNT"
 }

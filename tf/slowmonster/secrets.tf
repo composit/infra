@@ -28,9 +28,9 @@ data "aws_iam_role" "bastion" {
   name = "nutrits-shared-bastion-role"
 }
 
-# Grant the bastion IAM role access to this secret
+# Grant the bastion IAM role access to this secret and S3 artifacts
 resource "aws_iam_role_policy" "bastion_secrets" {
-  name = "${var.project_name}-bastion-secrets"
+  name = "${var.project_name}-bastion-access"
   role = data.aws_iam_role.bastion.id
 
   policy = jsonencode({
@@ -43,6 +43,15 @@ resource "aws_iam_role_policy" "bastion_secrets" {
         ]
         Resource = [
           aws_secretsmanager_secret.config.arn
+        ]
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:GetObject"
+        ]
+        Resource = [
+          "${data.terraform_remote_state.shared.outputs.artifacts_bucket_arn}/${var.project_name}/*"
         ]
       }
     ]
