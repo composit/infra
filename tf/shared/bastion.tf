@@ -68,6 +68,7 @@ resource "aws_iam_role_policy_attachment" "bastion_ssm" {
 }
 
 # Allow bastion to read secrets (Tailscale auth key, app configs)
+# and download deploy artifacts from S3
 resource "aws_iam_role_policy" "bastion_secrets" {
   name = "${var.project_name}-shared-bastion-secrets"
   role = aws_iam_role.bastion_role.id
@@ -82,6 +83,16 @@ resource "aws_iam_role_policy" "bastion_secrets" {
         ]
         Resource = [
           aws_secretsmanager_secret.tailscale_auth_key.arn,
+        ]
+      },
+      {
+        Sid    = "DownloadDeployArtifacts"
+        Effect = "Allow"
+        Action = [
+          "s3:GetObject"
+        ]
+        Resource = [
+          "${aws_s3_bucket.artifacts.arn}/slowmonster/*"
         ]
       }
     ]

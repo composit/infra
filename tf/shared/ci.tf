@@ -102,13 +102,20 @@ resource "aws_iam_policy" "ci_deploy" {
         Sid    = "SSMSendCommand"
         Effect = "Allow"
         Action = [
-          "ssm:SendCommand",
-          "ssm:GetCommandInvocation"
+          "ssm:SendCommand"
         ]
         Resource = [
           "arn:aws:ssm:${data.aws_region.current.name}::document/AWS-RunShellScript",
           aws_instance.bastion.arn
         ]
+      },
+      {
+        Sid    = "SSMGetCommandInvocation"
+        Effect = "Allow"
+        Action = [
+          "ssm:GetCommandInvocation"
+        ]
+        Resource = "*"
       }
     ]
   })
