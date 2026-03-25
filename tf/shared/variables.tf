@@ -69,3 +69,22 @@ variable "admin_family_name" {
   description = "Family (last) name for the Identity Center admin user"
   type        = string
 }
+
+# Grafana Loki credentials for log forwarding from bastion
+variable "grafana_loki_url" {
+  description = "Grafana Cloud Loki push endpoint URL"
+  type        = string
+  sensitive   = true
+}
+
+variable "grafana_loki_username" {
+  description = "Grafana Cloud Loki username"
+  type        = string
+  sensitive   = true
+}
+
+variable "grafana_loki_api_key" {
+  description = "Grafana Cloud Loki API key"
+  type        = string
+  sensitive   = true
+}

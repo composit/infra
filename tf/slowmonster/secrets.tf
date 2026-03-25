@@ -16,7 +16,7 @@ resource "aws_secretsmanager_secret_version" "config" {
     db_host         = data.terraform_remote_state.shared.outputs.aurora_cluster_endpoint
     db_port         = data.terraform_remote_state.shared.outputs.aurora_cluster_port
     db_dbname       = data.terraform_remote_state.shared.outputs.aurora_database_name
-    db_user         = "slowmonster"
+    db_user         = var.slowmonster_db_user
     db_password     = var.slowmonster_db_password
     jwt_private_key = var.jwt_private_key
     jwt_public_key  = var.jwt_public_key

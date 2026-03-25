@@ -7,7 +7,7 @@ if [ "$env" != "staging" ] && [ "$env" != "prod" ]; then
   exit 1
 fi
 
-cd "$(dirname "$0")/../../tf/nutrits/${env}"
+cd "$(dirname "$0")/../tf/nutrits/${env}"
 
 export TF_VAR_jwt_secret=$(pass show "nutrits/${env}/jwt-secret")
 export TF_VAR_invite_code=$(pass show "nutrits/${env}/invite-code")

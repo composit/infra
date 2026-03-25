@@ -83,6 +83,7 @@ resource "aws_iam_role_policy" "bastion_secrets" {
         ]
         Resource = [
           aws_secretsmanager_secret.tailscale_auth_key.arn,
+          aws_secretsmanager_secret.grafana_loki_config.arn,
         ]
       }
     ]
@@ -168,6 +169,24 @@ resource "aws_instance" "bastion" {
   lifecycle {
     ignore_changes = [user_data]
   }
+}
+
+# Grafana Loki credentials for Alloy log forwarding
+resource "aws_secretsmanager_secret" "grafana_loki_config" {
+  name = "${var.project_name}-shared-grafana-loki-config"
+
+  tags = {
+    Name = "${var.project_name}-shared-grafana-loki-config"
+  }
+}
+
+resource "aws_secretsmanager_secret_version" "grafana_loki_config" {
+  secret_id = aws_secretsmanager_secret.grafana_loki_config.id
+  secret_string = jsonencode({
+    url      = var.grafana_loki_url
+    username = var.grafana_loki_username
+    api_key  = var.grafana_loki_api_key
+  })
 }
 
 # Store bastion instance ID in SSM so deploy scripts can look it up

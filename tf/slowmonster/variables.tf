@@ -22,8 +22,14 @@ variable "grpc_port_staging" {
   default     = 50052
 }
 
+variable "slowmonster_db_user" {
+  description = "Slowmonster database user"
+  type        = string
+  sensitive   = true
+}
+
 variable "slowmonster_db_password" {
-  description = "Database password for slowmonster user"
+  description = "Slowmonster database password"
   type        = string
   sensitive   = true
 }
