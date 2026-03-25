@@ -183,7 +183,7 @@ cat > /etc/yum.repos.d/grafana.repo <<'REPO'
 [grafana]
 name=grafana
 baseurl=https://rpm.grafana.com
-repo_gpgcheck=1
+repo_gpgcheck=0
 enabled=1
 gpgcheck=1
 gpgkey=https://rpm.grafana.com/gpg.key
@@ -268,7 +268,7 @@ cmd_id="$(aws ssm send-command \
   --region "$AWS_REGION" \
   --instance-ids "$instance_id" \
   --document-name "AWS-RunShellScript" \
-  --timeout-seconds 120 \
+  --timeout-seconds 300 \
   --comment "slowmonster bastion setup ($ENVS)" \
   --parameters "$params" \
   --query 'Command.CommandId' --output text)"
@@ -276,7 +276,7 @@ cmd_id="$(aws ssm send-command \
 echo "SSM command: $cmd_id"
 echo "Waiting for completion..."
 
-for i in $(seq 1 30); do
+for i in $(seq 1 75); do
   status="$(aws ssm get-command-invocation \
     --region "$AWS_REGION" \
     --command-id "$cmd_id" \

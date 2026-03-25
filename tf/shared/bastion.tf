@@ -129,7 +129,7 @@ data "aws_ami" "amazon_linux_2023" {
 # Shared database bastion EC2 instance
 resource "aws_instance" "bastion" {
   ami                    = data.aws_ami.amazon_linux_2023.id
-  instance_type          = "t3.micro"
+  instance_type          = "t3.small"
   subnet_id              = aws_subnet.public[0].id
   vpc_security_group_ids = [aws_security_group.bastion_sg.id]
   iam_instance_profile   = aws_iam_instance_profile.bastion_profile.name
