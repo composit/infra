@@ -45,7 +45,7 @@ variable "db_password" {
 variable "skip_final_snapshot" {
   description = "Skip final snapshot when destroying RDS cluster"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "tailscale_auth_key" {

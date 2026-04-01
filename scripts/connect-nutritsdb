@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Connect to nutritsdb via SSH tunnel through the bastion.
+# Sets up ~/.pgpass and ~/.pg_service.conf so that any terminal
+# can connect with just:  psql service=nutritsdb
+#
+# Usage:
+#   scripts/connect-nutritsdb          # open tunnel
+#   scripts/connect-nutritsdb stop     # close tunnel
+#   scripts/connect-nutritsdb psql     # open tunnel + launch psql
+
+LOCAL_PORT="${NUTRITS_LOCAL_PORT:-55432}"
+TF_DIR="$(cd "$(dirname "$0")/../tf/shared" && pwd)"
+
+ACTION="${1:-start}"
+
+stop_tunnel() {
+  local pids
+  pids=$(lsof -ti "tcp:${LOCAL_PORT}" -sTCP:LISTEN 2>/dev/null || true)
+  if [ -n "$pids" ]; then
+    echo "$pids" | xargs kill
+    echo "Tunnel stopped."
+  else
+    echo "No tunnel running on port ${LOCAL_PORT}."
+  fi
+}
+
+case "$ACTION" in
+  stop)
+    stop_tunnel
+    exit 0
+    ;;
+  start|psql) ;;
+  *)
+    echo "Usage: $0 [start|stop|psql]" >&2
+    exit 1
+    ;;
+esac
+
+# ---------- Gather connection details ----------
+
+echo "Fetching database endpoint..."
+DB_HOST=$(terraform -chdir="$TF_DIR" output -raw aurora_cluster_endpoint)
+DB_PORT=5432
+DB_NAME=nutritsdb
+DB_USER=dbadmin
+
+echo "Fetching credentials from pass..."
+DB_PASS=$(pass show "nutrits/nutritsdb/dbadmin/password")
+
+# ---------- ~/.pgpass ----------
+
+PGPASS_FILE="$HOME/.pgpass"
+PGPASS_ENTRY="localhost:${LOCAL_PORT}:${DB_NAME}:${DB_USER}:${DB_PASS}"
+PGPASS_PATTERN="^localhost:${LOCAL_PORT}:${DB_NAME}:${DB_USER}:"
+
+touch "$PGPASS_FILE"
+chmod 600 "$PGPASS_FILE"
+
+# Replace any existing entry for this host/port/db/user, then append
+grep -v "$PGPASS_PATTERN" "$PGPASS_FILE" > "$PGPASS_FILE.tmp" 2>/dev/null || true
+echo "$PGPASS_ENTRY" >> "$PGPASS_FILE.tmp"
+mv "$PGPASS_FILE.tmp" "$PGPASS_FILE"
+chmod 600 "$PGPASS_FILE"
+
+# ---------- ~/.pg_service.conf ----------
+
+PG_SERVICE_FILE="$HOME/.pg_service.conf"
+touch "$PG_SERVICE_FILE"
+
+# Remove existing [nutritsdb] section (everything up to the next [section])
+awk '
+  /^\[nutritsdb\]/ { skip=1; next }
+  /^\[/            { skip=0 }
+  !skip
+' "$PG_SERVICE_FILE" > "$PG_SERVICE_FILE.tmp"
+
+cat >> "$PG_SERVICE_FILE.tmp" <<EOF
+[nutritsdb]
+host=localhost
+port=${LOCAL_PORT}
+dbname=${DB_NAME}
+user=${DB_USER}
+sslmode=disable
+EOF
+mv "$PG_SERVICE_FILE.tmp" "$PG_SERVICE_FILE"
+
+# ---------- SSH tunnel ----------
+
+if ss -tln 2>/dev/null | grep -q ":${LOCAL_PORT} "; then
+  echo "Tunnel already running on port ${LOCAL_PORT}."
+else
+  echo "Opening SSH tunnel (localhost:${LOCAL_PORT} -> ${DB_HOST}:${DB_PORT})..."
+  ssh -f -N -L "${LOCAL_PORT}:${DB_HOST}:${DB_PORT}" bastion
+  echo "Tunnel opened."
+fi
+
+echo ""
+echo "Connect with:  psql service=nutritsdb"
+echo "Stop tunnel:   $(basename "$0") stop"
+
+if [ "$ACTION" = "psql" ]; then
+  exec psql "service=nutritsdb"
+fi

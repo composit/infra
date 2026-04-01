@@ -159,7 +159,7 @@ resource "aws_instance" "bastion" {
       --query SecretString --output text \
       --region ${var.aws_region})
 
-    tailscale up --authkey="$TAILSCALE_AUTH_KEY" --ssh
+    tailscale up --authkey="$TAILSCALE_AUTH_KEY" --ssh --accept-dns=false --hostname=bastion
   EOF
 
   tags = {

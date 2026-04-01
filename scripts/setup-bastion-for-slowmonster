@@ -41,10 +41,9 @@ fi
 
 echo "==> Setting up bastion ($instance_id) for: $ENVS"
 
-# Prompt for master DB credentials (needed to create the slowmonster DB user)
-read -rp "Aurora master username: " MASTER_DB_USER
-read -rsp "Aurora master password: " MASTER_DB_PASS
-echo
+# Master DB credentials (needed to create the slowmonster DB user)
+MASTER_DB_USER="dbadmin"
+MASTER_DB_PASS="$(pass show "nutrits/nutritsdb/dbadmin/password")"
 
 # Build the setup commands
 # SSM runs as root, so no sudo needed
@@ -58,8 +57,8 @@ MASTER_DB_PASS=__MASTER_DB_PASS__
 
 echo "==> Creating user and directories..."
 id -u slowmonster &>/dev/null || useradd -r -s /sbin/nologin slowmonster
-mkdir -p $DIR/keys
-chown slowmonster:slowmonster $DIR $DIR/keys
+mkdir -p $DIR/keys /var/log/slowmonster
+chown slowmonster:slowmonster $DIR $DIR/keys /var/log/slowmonster
 
 echo "==> Fetching config from Secrets Manager..."
 CONFIG=$(aws secretsmanager get-secret-value \
@@ -153,15 +152,14 @@ ExecStart=/opt/slowmonster/server-%i
 EnvironmentFile=/opt/slowmonster/%i.env
 Restart=on-failure
 RestartSec=5
-StandardOutput=journal
-StandardError=journal
-SyslogIdentifier=slowmonster-%i
+StandardOutput=append:/var/log/slowmonster/%i.log
+StandardError=append:/var/log/slowmonster/%i.log
 
 # Hardening
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/opt/slowmonster
+ReadWritePaths=/opt/slowmonster /var/log/slowmonster
 PrivateTmp=true
 
 [Install]
@@ -179,24 +177,18 @@ echo "==> Installing CloudWatch agent for log forwarding..."
 
 yum install -y amazon-cloudwatch-agent
 
-# Build the list of journal units to collect based on configured environments
-JOURNAL_COLLECT=""
+# Build the list of log files to collect based on configured environments
+FILE_COLLECT=""
 for ENV in __ENVS__; do
-  case "$ENV" in
-    prod)    STREAM_NAME="prod" ;;
-    staging) STREAM_NAME="staging" ;;
-  esac
-  if [ -n "$JOURNAL_COLLECT" ]; then
-    JOURNAL_COLLECT="${JOURNAL_COLLECT},"
+  if [ -n "$FILE_COLLECT" ]; then
+    FILE_COLLECT="${FILE_COLLECT},"
   fi
-  JOURNAL_COLLECT="${JOURNAL_COLLECT}
-        {
-          \"id\": \"slowmonster_${ENV}\",
-          \"field\": \"_SYSTEMD_UNIT\",
-          \"field_value\": \"slowmonster@${ENV}.service\",
-          \"log_group_name\": \"/slowmonster/server\",
-          \"log_stream_name\": \"${STREAM_NAME}\"
-        }"
+  FILE_COLLECT="${FILE_COLLECT}
+          {
+            \"file_path\": \"/var/log/slowmonster/${ENV}.log\",
+            \"log_group_name\": \"/slowmonster/server\",
+            \"log_stream_name\": \"${ENV}\"
+          }"
 done
 
 cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json <<EOF
@@ -206,8 +198,8 @@ cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json <<EOF
   },
   "logs": {
     "logs_collected": {
-      "journal": {
-        "collect_list": [${JOURNAL_COLLECT}
+      "files": {
+        "collect_list": [${FILE_COLLECT}
         ]
       }
     }

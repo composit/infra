@@ -43,7 +43,8 @@ resource "aws_rds_cluster" "aurora_cluster" {
 
   backup_retention_period = 7
   preferred_backup_window = "07:00-09:00"
-  skip_final_snapshot     = var.skip_final_snapshot
+  skip_final_snapshot          = var.skip_final_snapshot
+  final_snapshot_identifier    = "${var.project_name}-shared-aurora-final"
   enable_http_endpoint    = true
 
   serverlessv2_scaling_configuration {

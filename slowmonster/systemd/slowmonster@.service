@@ -11,15 +11,14 @@ ExecStart=/opt/slowmonster/server-%i
 EnvironmentFile=/opt/slowmonster/%i.env
 Restart=on-failure
 RestartSec=5
-StandardOutput=journal
-StandardError=journal
-SyslogIdentifier=slowmonster-%i
+StandardOutput=append:/var/log/slowmonster/%i.log
+StandardError=append:/var/log/slowmonster/%i.log
 
 # Hardening
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/opt/slowmonster
+ReadWritePaths=/opt/slowmonster /var/log/slowmonster
 PrivateTmp=true
 
 [Install]
