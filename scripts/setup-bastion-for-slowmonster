@@ -16,7 +16,6 @@ set -euo pipefail
 
 AWS_REGION="${AWS_DEFAULT_REGION:-us-east-1}"
 SECRET_ID="${SECRET_ID:-slowmonster-config}"
-LOKI_SECRET_ID="${LOKI_SECRET_ID:-nutrits-shared-grafana-loki-config}"
 export AWS_PAGER=""
 TARGET="${1:?Usage: scripts/setup-bastion <prod|staging|all>}"
 
@@ -176,79 +175,54 @@ for ENV in __ENVS__; do
   echo "  -> Enabled slowmonster@$ENV"
 done
 
-echo "==> Installing Grafana Alloy for log forwarding..."
+echo "==> Installing CloudWatch agent for log forwarding..."
 
-# Add Grafana RPM repo and install Alloy
-cat > /etc/yum.repos.d/grafana.repo <<'REPO'
-[grafana]
-name=grafana
-baseurl=https://rpm.grafana.com
-repo_gpgcheck=0
-enabled=1
-gpgcheck=1
-gpgkey=https://rpm.grafana.com/gpg.key
-sslverify=1
-sslcacert=/etc/pki/tls/certs/ca-bundle.crt
-REPO
+yum install -y amazon-cloudwatch-agent
 
-yum install -y alloy
+# Build the list of journal units to collect based on configured environments
+JOURNAL_COLLECT=""
+for ENV in __ENVS__; do
+  case "$ENV" in
+    prod)    STREAM_NAME="prod" ;;
+    staging) STREAM_NAME="staging" ;;
+  esac
+  if [ -n "$JOURNAL_COLLECT" ]; then
+    JOURNAL_COLLECT="${JOURNAL_COLLECT},"
+  fi
+  JOURNAL_COLLECT="${JOURNAL_COLLECT}
+        {
+          \"id\": \"slowmonster_${ENV}\",
+          \"field\": \"_SYSTEMD_UNIT\",
+          \"field_value\": \"slowmonster@${ENV}.service\",
+          \"log_group_name\": \"/slowmonster/server\",
+          \"log_stream_name\": \"${STREAM_NAME}\"
+        }"
+done
 
-# Fetch Grafana Loki credentials from Secrets Manager
-LOKI_SECRET_ID=__LOKI_SECRET_ID__
-LOKI_CONFIG=$(aws secretsmanager get-secret-value \
-  --secret-id "$LOKI_SECRET_ID" \
-  --query SecretString --output text \
-  --region "$REGION")
-
-LOKI_URL=$(echo "$LOKI_CONFIG" | jq -r '.url')
-LOKI_USERNAME=$(echo "$LOKI_CONFIG" | jq -r '.username')
-LOKI_API_KEY=$(echo "$LOKI_CONFIG" | jq -r '.api_key')
-
-# Write Alloy configuration
-cat > /etc/alloy/config.alloy <<ALLOY
-loki.source.journal "slowmonster" {
-  forward_to    = [loki.relabel.journal.receiver]
-  relabel_rules = loki.relabel.journal.rules
-  matches       = "_SYSTEMD_UNIT=slowmonster@prod.service OR _SYSTEMD_UNIT=slowmonster@staging.service"
-}
-
-loki.relabel "journal" {
-  forward_to = [loki.write.grafana_cloud.receiver]
-
-  rule {
-    source_labels = ["__journal__systemd_unit"]
-    target_label  = "unit"
-  }
-
-  rule {
-    source_labels = ["__journal_syslog_identifier"]
-    target_label  = "service"
-  }
-
-  rule {
-    source_labels = ["__journal__hostname"]
-    target_label  = "hostname"
-  }
-}
-
-loki.write "grafana_cloud" {
-  endpoint {
-    url = "${LOKI_URL}"
-
-    basic_auth {
-      username = "${LOKI_USERNAME}"
-      password = "${LOKI_API_KEY}"
+cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json <<EOF
+{
+  "agent": {
+    "run_as_user": "root"
+  },
+  "logs": {
+    "logs_collected": {
+      "journal": {
+        "collect_list": [${JOURNAL_COLLECT}
+        ]
+      }
     }
   }
 }
-ALLOY
+EOF
 
-# Alloy needs access to the journal
-usermod -aG systemd-journal alloy
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+  -a fetch-config \
+  -m ec2 \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json \
+  -s
 
-systemctl enable alloy
-systemctl restart alloy
-echo "  -> Alloy installed and configured"
+systemctl enable amazon-cloudwatch-agent
+echo "  -> CloudWatch agent installed and configured"
 
 echo "==> Bastion setup complete."
 SCRIPT
@@ -259,7 +233,6 @@ SETUP_COMMANDS="${SETUP_COMMANDS//__SECRET_ID__/$SECRET_ID}"
 SETUP_COMMANDS="${SETUP_COMMANDS//__ENVS__/$ENVS}"
 SETUP_COMMANDS="${SETUP_COMMANDS//__MASTER_DB_USER__/$MASTER_DB_USER}"
 SETUP_COMMANDS="${SETUP_COMMANDS//__MASTER_DB_PASS__/$MASTER_DB_PASS}"
-SETUP_COMMANDS="${SETUP_COMMANDS//__LOKI_SECRET_ID__/$LOKI_SECRET_ID}"
 
 # Convert to JSON array of commands (one element = the whole script)
 params="$(jq -n --arg script "$SETUP_COMMANDS" '{commands: [$script]}')"

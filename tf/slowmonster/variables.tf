@@ -45,3 +45,28 @@ variable "jwt_public_key" {
   type        = string
   sensitive   = true
 }
+
+# Observability
+
+variable "grafana_loki_url" {
+  description = "Grafana Cloud Loki endpoint URL"
+  type        = string
+  sensitive   = true
+}
+
+variable "grafana_loki_username" {
+  description = "Grafana Cloud Loki username"
+  type        = string
+  sensitive   = true
+}
+
+variable "grafana_loki_api_key" {
+  description = "Grafana Cloud Loki API key"
+  type        = string
+  sensitive   = true
+}
+
+variable "loki_forwarder_version" {
+  description = "Version (S3 prefix) of the Loki forwarder Lambda artifact"
+  type        = string
+}
