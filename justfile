@@ -1,0 +1,105 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+repo_root := justfile_directory()
+
+# ---------- Formatting ----------
+
+# Recursively format all Terraform files
+format:
+    terraform fmt -recursive
+
+# ---------- Deploy: shared infrastructure ----------
+
+# Deploy shared infra (VPC, Aurora, bastion, etc.)
+deploy-shared:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ repo_root }}/tf/shared"
+    export TF_VAR_db_password=$(pass show "nutrits/nutritsdb/dbadmin/password")
+    export TF_VAR_tailscale_auth_key=$(pass show "nutrits/tailscale-auth-key")
+    export TF_VAR_grafana_loki_url=$(pass show "grafana/nutrits/loki/url")
+    export TF_VAR_grafana_loki_username=$(pass show "grafana/nutrits/loki/username")
+    export TF_VAR_grafana_loki_api_key=$(pass show "grafana/nutrits/loki/api-key")
+    terraform apply
+
+# ---------- Deploy: nutrits ----------
+
+# Deploy nutrits (staging or prod)
+deploy-nutrits env:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ "{{ env }}" != "staging" && "{{ env }}" != "prod" ]]; then
+      echo "Error: env must be 'staging' or 'prod'" >&2
+      exit 1
+    fi
+    cd "{{ repo_root }}/tf/nutrits/{{ env }}"
+    export TF_VAR_jwt_secret=$(pass show "nutrits/{{ env }}/jwt-secret")
+    export TF_VAR_invite_code=$(pass show "nutrits/{{ env }}/invite-code")
+    export TF_VAR_usda_api_key=$(pass show "api.data.gov/api-key")
+    export TF_VAR_grafana_loki_url=$(pass show "grafana/nutrits/loki/url")
+    export TF_VAR_grafana_loki_username=$(pass show "grafana/nutrits/loki/username")
+    export TF_VAR_grafana_loki_api_key=$(pass show "grafana/nutrits/loki/api-key")
+    terraform apply
+
+# ---------- Deploy: slowmonster ----------
+
+# Deploy slowmonster (staging or prod)
+deploy-slowmonster env loki_forwarder_version="latest":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ "{{ env }}" != "staging" && "{{ env }}" != "prod" ]]; then
+      echo "Error: env must be 'staging' or 'prod'" >&2
+      exit 1
+    fi
+    cd "{{ repo_root }}/tf/slowmonster"
+    export TF_VAR_jwt_private_key=$(pass show "slowmonster/{{ env }}/jwt-private-key")
+    export TF_VAR_jwt_public_key=$(pass show "slowmonster/{{ env }}/jwt-public-key")
+    export TF_VAR_slowmonster_db_user="slowmonster"
+    export TF_VAR_slowmonster_db_password=$(pass show "nutrits/nutritsdb/slowmonster/password")
+    export TF_VAR_grafana_loki_url=$(pass show "grafana/nutrits/loki/url")
+    export TF_VAR_grafana_loki_username=$(pass show "grafana/nutrits/loki/username")
+    export TF_VAR_grafana_loki_api_key=$(pass show "grafana/nutrits/loki/api-key")
+    export TF_VAR_loki_forwarder_version="{{ loki_forwarder_version }}"
+    terraform apply
+
+# ---------- Loki forwarder ----------
+
+# Build the Loki forwarder Lambda zip
+loki-build:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    BUILD_DIR="{{ repo_root }}/build"
+    mkdir -p "$BUILD_DIR"
+    echo "Building Loki forwarder Lambda..."
+    cd "{{ repo_root }}/loki-forwarder"
+    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -tags lambda.norpc -o "$BUILD_DIR/bootstrap" .
+    cd "$BUILD_DIR" && zip -qj loki_forwarder.zip bootstrap && rm bootstrap
+    echo "  -> build/loki_forwarder.zip"
+
+# Upload the Loki forwarder Lambda zip to S3
+loki-publish version="latest" artifact_bucket="nutrits-artifacts":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "Publishing Loki forwarder to S3..."
+    aws s3 cp "{{ repo_root }}/build/loki_forwarder.zip" \
+      "s3://{{ artifact_bucket }}/loki-forwarder/{{ version }}/loki_forwarder.zip"
+    echo "Published loki-forwarder version: {{ version }}"
+
+# Build and publish the Loki forwarder
+loki-release version="latest" artifact_bucket="nutrits-artifacts": loki-build (loki-publish version artifact_bucket)
+
+# ---------- Bastion ----------
+
+# Open an SSM session to the bastion
+login-to-bastion:
+    aws ssm start-session \
+      --target "$(aws ssm get-parameter --name /shared/bastion-instance-id --query Parameter.Value --output text --region us-east-1)" \
+      --region us-east-1
+
+# Connect to nutritsdb via SSH tunnel through the bastion
+connect-nutritsdb action="start":
+    {{ repo_root }}/scripts/connect-nutritsdb {{ action }}
+
+# One-time bastion setup for slowmonster (prod, staging, or all)
+setup-bastion-for-slowmonster target:
+    {{ repo_root }}/scripts/setup-bastion-for-slowmonster {{ target }}

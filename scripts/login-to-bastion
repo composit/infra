@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-
-aws ssm start-session --target "$(aws ssm get-parameter --name /shared/bastion-instance-id --query Parameter.Value --output text --region us-east-1)" --region us-east-1
