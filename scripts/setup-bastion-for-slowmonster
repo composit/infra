@@ -95,8 +95,8 @@ for ENV in __ENVS__; do
   echo "==> Configuring $ENV environment..."
 
   case "$ENV" in
-    prod)    LISTEN_PORT=50051; DB_SCHEMA=slowmonster_prod ;;
-    staging) LISTEN_PORT=50052; DB_SCHEMA=slowmonster_staging ;;
+    prod)    GRPC_PORT=50051; HTTP_PORT=8080; DB_SCHEMA=slowmonster_prod ;;
+    staging) GRPC_PORT=50052; HTTP_PORT=8081; DB_SCHEMA=slowmonster_staging ;;
   esac
 
   # Create schema if it doesn't exist, ensure ownership
@@ -113,7 +113,8 @@ EOSQL
 
   # Write env file
   cat > $DIR/$ENV.env <<EOF
-SLOWMOSRV_LISTEN_PORT=$LISTEN_PORT
+SLOWMOSRV_GRPC_PORT=$GRPC_PORT
+SLOWMOSRV_HTTP_PORT=$HTTP_PORT
 SLOWMOSRV_DB_HOST=$DB_HOST
 SLOWMOSRV_DB_PORT=$DB_PORT
 SLOWMOSRV_DB_DBNAME=$DB_NAME
