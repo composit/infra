@@ -1,7 +1,7 @@
-# Shared Bastion Host for Database Access
-# Single bastion serves all environments - connect to appropriate schema
+# Shared Host for Database Access
+# Single host serves all environments - connect to appropriate schema
 
-resource "aws_security_group" "bastion_sg" {
+resource "aws_security_group" "host_sg" {
   name        = "${var.project_name}-shared-bastion-sg"
   description = "Security group for shared database bastion host"
   vpc_id      = aws_vpc.main.id
@@ -24,23 +24,23 @@ resource "aws_security_group" "bastion_sg" {
   }
 
   tags = {
-    Name = "${var.project_name}-shared-bastion-sg"
+    Name = "${var.project_name}-shared-host-sg"
   }
 }
 
-# Allow bastion to access Aurora
-resource "aws_security_group_rule" "aurora_from_bastion" {
+# Allow host to access Aurora
+resource "aws_security_group_rule" "aurora_from_host" {
   type                     = "ingress"
   from_port                = 5432
   to_port                  = 5432
   protocol                 = "tcp"
-  source_security_group_id = aws_security_group.bastion_sg.id
+  source_security_group_id = aws_security_group.host_sg.id
   security_group_id        = aws_security_group.aurora_sg.id
-  description              = "Allow PostgreSQL access from bastion"
+  description              = "Allow PostgreSQL access from host"
 }
 
-# IAM role for bastion instance
-resource "aws_iam_role" "bastion_role" {
+# IAM role for host instance
+resource "aws_iam_role" "host_role" {
   name = "${var.project_name}-shared-bastion-role"
 
   assume_role_policy = jsonencode({
@@ -57,21 +57,21 @@ resource "aws_iam_role" "bastion_role" {
   })
 
   tags = {
-    Name = "${var.project_name}-shared-bastion-role"
+    Name = "${var.project_name}-shared-host-role"
   }
 }
 
 # Attach SSM policy for Systems Manager access
-resource "aws_iam_role_policy_attachment" "bastion_ssm" {
-  role       = aws_iam_role.bastion_role.name
+resource "aws_iam_role_policy_attachment" "host_ssm" {
+  role       = aws_iam_role.host_role.name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
-# Allow bastion to read secrets (Tailscale auth key)
+# Allow host to read secrets (Tailscale auth key)
 # App-specific permissions (Secrets Manager, S3) are in per-app terraform modules
-resource "aws_iam_role_policy" "bastion_secrets" {
+resource "aws_iam_role_policy" "host_secrets" {
   name = "${var.project_name}-shared-bastion-secrets"
-  role = aws_iam_role.bastion_role.id
+  role = aws_iam_role.host_role.id
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -104,10 +104,10 @@ resource "aws_secretsmanager_secret_version" "tailscale_auth_key" {
   secret_string = var.tailscale_auth_key
 }
 
-# Instance profile for bastion
-resource "aws_iam_instance_profile" "bastion_profile" {
+# Instance profile for host
+resource "aws_iam_instance_profile" "host_profile" {
   name = "${var.project_name}-shared-bastion-profile"
-  role = aws_iam_role.bastion_role.name
+  role = aws_iam_role.host_role.name
 }
 
 # Get latest Amazon Linux 2023 AMI
@@ -126,13 +126,13 @@ data "aws_ami" "amazon_linux_2023" {
   }
 }
 
-# Shared database bastion EC2 instance
-resource "aws_instance" "bastion" {
+# Shared database host EC2 instance
+resource "aws_instance" "host" {
   ami                    = data.aws_ami.amazon_linux_2023.id
   instance_type          = "t3.small"
   subnet_id              = aws_subnet.public[0].id
-  vpc_security_group_ids = [aws_security_group.bastion_sg.id]
-  iam_instance_profile   = aws_iam_instance_profile.bastion_profile.name
+  vpc_security_group_ids = [aws_security_group.host_sg.id]
+  iam_instance_profile   = aws_iam_instance_profile.host_profile.name
   key_name               = "jokey"
 
   user_data = <<-EOF
@@ -163,7 +163,7 @@ resource "aws_instance" "bastion" {
   EOF
 
   tags = {
-    Name = "${var.project_name}-shared-bastion"
+    Name = "${var.project_name}-shared-host"
   }
 
   lifecycle {
@@ -189,9 +189,9 @@ resource "aws_secretsmanager_secret_version" "grafana_loki_config" {
   })
 }
 
-# Store bastion instance ID in SSM so deploy scripts can look it up
-resource "aws_ssm_parameter" "bastion_instance_id" {
+# Store host instance ID in SSM so deploy scripts can look it up
+resource "aws_ssm_parameter" "host_instance_id" {
   name  = "/shared/bastion-instance-id"
   type  = "String"
-  value = aws_instance.bastion.id
+  value = aws_instance.host.id
 }

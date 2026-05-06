@@ -87,17 +87,17 @@ output "db_secret_id" {
 # Bastion Outputs
 output "bastion_instance_id" {
   description = "Instance ID of the database bastion"
-  value       = aws_instance.bastion.id
+  value       = aws_instance.host.id
 }
 
 output "bastion_public_ip" {
   description = "Public IP of the database bastion"
-  value       = aws_instance.bastion.public_ip
+  value       = aws_instance.host.public_ip
 }
 
 output "bastion_security_group_id" {
   description = "Security group ID of the bastion"
-  value       = aws_security_group.bastion_sg.id
+  value       = aws_security_group.host_sg.id
 }
 
 # IAM Outputs
@@ -132,10 +132,10 @@ output "database_access_instructions" {
 
     Step 1: SSH to the bastion
     ---------------------------
-    ssh ec2-user@${aws_instance.bastion.public_ip}
+    ssh ec2-user@${aws_instance.host.public_ip}
 
     Or via AWS Systems Manager:
-    aws ssm start-session --target ${aws_instance.bastion.id}
+    aws ssm start-session --target ${aws_instance.host.id}
 
 
     Step 2: Connect to the database

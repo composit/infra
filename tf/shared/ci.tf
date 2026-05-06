@@ -86,7 +86,7 @@ resource "aws_iam_policy" "ci_deploy" {
         ]
         Resource = local.ci_cloudfront_distributions
       },
-      # Read shared config from SSM (e.g. bastion instance ID)
+      # Read shared config from SSM (e.g. host instance ID)
       {
         Sid    = "SSMGetParameters"
         Effect = "Allow"
@@ -97,7 +97,7 @@ resource "aws_iam_policy" "ci_deploy" {
           "arn:aws:ssm:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:parameter/shared/*"
         ]
       },
-      # Deploy to bastion via SSM
+      # Deploy to host via SSM
       {
         Sid    = "SSMSendCommand"
         Effect = "Allow"
@@ -106,7 +106,7 @@ resource "aws_iam_policy" "ci_deploy" {
         ]
         Resource = [
           "arn:aws:ssm:${data.aws_region.current.name}::document/AWS-RunShellScript",
-          aws_instance.bastion.arn
+          aws_instance.host.arn
         ]
       },
       {
