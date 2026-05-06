@@ -100,6 +100,11 @@ output "bastion_security_group_id" {
   value       = aws_security_group.host_sg.id
 }
 
+output "host_instance_id" {
+  description = "EC2 instance ID of the shared host (formerly 'bastion')."
+  value       = aws_instance.host.id
+}
+
 # IAM Outputs
 output "grafana_access_key_id" {
   description = "Access key ID for Grafana CloudWatch integration"
