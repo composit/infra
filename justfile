@@ -100,6 +100,6 @@ login-to-bastion:
 connect-nutritsdb action="start":
     {{ repo_root }}/scripts/connect-nutritsdb {{ action }}
 
-# One-time bastion setup for slowmonster (prod, staging, or all)
-setup-bastion-for-slowmonster target:
-    {{ repo_root }}/scripts/setup-bastion-for-slowmonster {{ target }}
+# One-time host setup for slowmonster (prod, staging, or all)
+setup-host-for-slowmonster target:
+    {{ repo_root }}/scripts/setup-host-for-slowmonster {{ target }}

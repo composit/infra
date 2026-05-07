@@ -49,7 +49,7 @@ variable "skip_final_snapshot" {
 }
 
 variable "tailscale_auth_key" {
-  description = "Tailscale auth key for bastion to join tailnet"
+  description = "Tailscale auth key for host to join tailnet"
   type        = string
   sensitive   = true
 }
@@ -70,7 +70,7 @@ variable "admin_family_name" {
   type        = string
 }
 
-# Grafana Loki credentials for log forwarding from bastion
+# Grafana Loki credentials for log forwarding from host
 variable "grafana_loki_url" {
   description = "Grafana Cloud Loki push endpoint URL"
   type        = string

@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# One-time bastion setup for slowmonster.
+# One-time host setup for slowmonster.
 # Provisions the slowmonster user, directory structure, env files,
 # JWT keys, and systemd unit via SSM.
 #
-# Run this after the bastion is (re)created, before the first deploy.
+# Run this after the host is (re)created, before the first deploy.
 #
-# Usage: scripts/setup-bastion <prod|staging|all>
+# Usage: scripts/setup-host <prod|staging|all>
 #
 # Prerequisites:
 #   - AWS CLI configured
 #   - jq installed
-#   - Bastion has Secrets Manager access to slowmonster-config
+#   - Host has Secrets Manager access to slowmonster-config
 
 AWS_REGION="${AWS_DEFAULT_REGION:-us-east-1}"
 SECRET_ID="${SECRET_ID:-slowmonster-config}"
 export AWS_PAGER=""
-TARGET="${1:?Usage: scripts/setup-bastion <prod|staging|all>}"
+TARGET="${1:?Usage: scripts/setup-host <prod|staging|all>}"
 
 case "$TARGET" in
   prod)    ENVS="prod" ;;
@@ -29,9 +29,9 @@ case "$TARGET" in
     ;;
 esac
 
-# Bastion instance ID from SSM (or override with BASTION_INSTANCE_ID env var)
-if [ -n "${BASTION_INSTANCE_ID:-}" ]; then
-  instance_id="$BASTION_INSTANCE_ID"
+# Host instance ID from SSM (or override with HOST_INSTANCE_ID env var)
+if [ -n "${HOST_INSTANCE_ID:-}" ]; then
+  instance_id="$HOST_INSTANCE_ID"
 else
   instance_id="$(aws ssm get-parameter \
     --region "$AWS_REGION" \
@@ -39,7 +39,7 @@ else
     --query 'Parameter.Value' --output text)"
 fi
 
-echo "==> Setting up bastion ($instance_id) for: $ENVS"
+echo "==> Setting up host ($instance_id) for: $ENVS"
 
 # Master DB credentials (needed to create the slowmonster DB user)
 MASTER_DB_USER="dbadmin"
@@ -124,6 +124,7 @@ SLOWMOSRV_DB_SSLMODE=require
 SLOWMOSRV_DB_SCHEMA=$DB_SCHEMA
 SLOWMOSRV_PRIVATE_KEY_FILE=$DIR/keys/$ENV-private.pem
 SLOWMOSRV_PUBLIC_KEY_FILE=$DIR/keys/$ENV-public.pem
+SLOWMOSRV_COOKIES_SECURE=true
 EOF
   chmod 600 $DIR/$ENV.env
   chown slowmonster:slowmonster $DIR/$ENV.env
@@ -217,7 +218,7 @@ EOF
 systemctl enable amazon-cloudwatch-agent
 echo "  -> CloudWatch agent installed and configured"
 
-echo "==> Bastion setup complete."
+echo "==> Host setup complete."
 SCRIPT
 
 # Substitute placeholders
@@ -235,7 +236,7 @@ cmd_id="$(aws ssm send-command \
   --instance-ids "$instance_id" \
   --document-name "AWS-RunShellScript" \
   --timeout-seconds 300 \
-  --comment "slowmonster bastion setup ($ENVS)" \
+  --comment "slowmonster host setup ($ENVS)" \
   --parameters "$params" \
   --query 'Command.CommandId' --output text)"
 
