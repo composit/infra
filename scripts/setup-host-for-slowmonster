@@ -124,6 +124,7 @@ SLOWMOSRV_DB_SSLMODE=require
 SLOWMOSRV_DB_SCHEMA=$DB_SCHEMA
 SLOWMOSRV_PRIVATE_KEY_FILE=$DIR/keys/$ENV-private.pem
 SLOWMOSRV_PUBLIC_KEY_FILE=$DIR/keys/$ENV-public.pem
+SLOWMOSRV_COOKIES_SECURE=true
 EOF
   chmod 600 $DIR/$ENV.env
   chown slowmonster:slowmonster $DIR/$ENV.env
