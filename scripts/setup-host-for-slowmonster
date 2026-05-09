@@ -95,8 +95,18 @@ for ENV in __ENVS__; do
   echo "==> Configuring $ENV environment..."
 
   case "$ENV" in
-    prod)    GRPC_PORT=50051; HTTP_PORT=8080; DB_SCHEMA=slowmonster_prod ;;
-    staging) GRPC_PORT=50052; HTTP_PORT=8081; DB_SCHEMA=slowmonster_staging ;;
+    prod)
+      GRPC_PORT=50051; HTTP_PORT=8080; DB_SCHEMA=slowmonster_prod
+      RP_DISPLAY_NAME="Slowmonster"
+      RP_ID="slowmonster.com"
+      RP_ORIGINS="https://slowmonster.com"
+      ;;
+    staging)
+      GRPC_PORT=50052; HTTP_PORT=8081; DB_SCHEMA=slowmonster_staging
+      RP_DISPLAY_NAME="Slowmonster (staging)"
+      RP_ID="staging.slowmonster.com"
+      RP_ORIGINS="https://staging.slowmonster.com"
+      ;;
   esac
 
   # Create schema if it doesn't exist, ensure ownership
@@ -125,6 +135,9 @@ SLOWMOSRV_DB_SCHEMA=$DB_SCHEMA
 SLOWMOSRV_PRIVATE_KEY_FILE=$DIR/keys/$ENV-private.pem
 SLOWMOSRV_PUBLIC_KEY_FILE=$DIR/keys/$ENV-public.pem
 SLOWMOSRV_COOKIES_SECURE=true
+SLOWMOSRV_RP_DISPLAY_NAME="$RP_DISPLAY_NAME"
+SLOWMOSRV_RP_ID=$RP_ID
+SLOWMOSRV_RP_ORIGINS=$RP_ORIGINS
 EOF
   chmod 600 $DIR/$ENV.env
   chown slowmonster:slowmonster $DIR/$ENV.env
