@@ -1,0 +1,25 @@
+[Unit]
+Description=Slowmonster MCP Resource Server (%i)
+After=network-online.target slowmonster@%i.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=slowmonster
+Group=slowmonster
+ExecStart=/opt/slowmonster/mcp-%i
+EnvironmentFile=/opt/slowmonster/mcp-%i.env
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:/var/log/slowmonster/mcp-%i.log
+StandardError=append:/var/log/slowmonster/mcp-%i.log
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/slowmonster /var/log/slowmonster
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
