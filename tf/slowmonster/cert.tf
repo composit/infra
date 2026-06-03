@@ -8,6 +8,8 @@ resource "aws_acm_certificate" "public" {
     "staging.slowmonster.com",
     "slowmo.sh",
     "staging.slowmo.sh",
+    "mcp.slowmonster.com",
+    "staging.mcp.slowmonster.com",
   ]
 
   validation_method = "DNS"
