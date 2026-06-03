@@ -287,3 +287,97 @@ resource "aws_lb_listener_rule" "stg_grpc" {
     }
   }
 }
+
+# --- MCP target groups ---
+
+resource "aws_lb_target_group" "prod_mcp" {
+  name        = "slowmonster-prod-mcp"
+  port        = 9090
+  protocol    = "HTTP"
+  target_type = "instance"
+  vpc_id      = data.terraform_remote_state.shared.outputs.vpc_id
+
+  health_check {
+    path                = "/.well-known/oauth-protected-resource"
+    matcher             = "200"
+    interval            = 30
+    timeout             = 5
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
+  }
+
+  tags = {
+    Project     = "slowmonster"
+    Environment = "prod"
+  }
+}
+
+resource "aws_lb_target_group" "stg_mcp" {
+  name        = "slowmonster-stg-mcp"
+  port        = 9091
+  protocol    = "HTTP"
+  target_type = "instance"
+  vpc_id      = data.terraform_remote_state.shared.outputs.vpc_id
+
+  health_check {
+    path                = "/.well-known/oauth-protected-resource"
+    matcher             = "200"
+    interval            = 30
+    timeout             = 5
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
+  }
+
+  tags = {
+    Project     = "slowmonster"
+    Environment = "staging"
+  }
+}
+
+# --- MCP target attachments ---
+
+resource "aws_lb_target_group_attachment" "prod_mcp" {
+  target_group_arn = aws_lb_target_group.prod_mcp.arn
+  target_id        = data.terraform_remote_state.shared.outputs.host_instance_id
+  port             = 9090
+}
+
+resource "aws_lb_target_group_attachment" "stg_mcp" {
+  target_group_arn = aws_lb_target_group.stg_mcp.arn
+  target_id        = data.terraform_remote_state.shared.outputs.host_instance_id
+  port             = 9091
+}
+
+# --- MCP listener rules ---
+
+resource "aws_lb_listener_rule" "prod_mcp" {
+  listener_arn = aws_lb_listener.https.arn
+  priority     = 140
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.prod_mcp.arn
+  }
+
+  condition {
+    host_header {
+      values = ["mcp.slowmonster.com"]
+    }
+  }
+}
+
+resource "aws_lb_listener_rule" "stg_mcp" {
+  listener_arn = aws_lb_listener.https.arn
+  priority     = 150
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.stg_mcp.arn
+  }
+
+  condition {
+    host_header {
+      values = ["staging.mcp.slowmonster.com"]
+    }
+  }
+}
