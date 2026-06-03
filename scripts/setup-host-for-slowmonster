@@ -100,12 +100,18 @@ for ENV in __ENVS__; do
       RP_DISPLAY_NAME="Slowmonster"
       RP_ID="slowmonster.com"
       RP_ORIGINS="https://slowmonster.com"
+      MCP_PORT=9090
+      MCP_PUBLIC_URL="https://mcp.slowmonster.com"
+      MCP_AS_ISSUER="https://slowmonster.com"
       ;;
     staging)
       GRPC_PORT=50052; HTTP_PORT=8081; DB_SCHEMA=slowmonster_staging
       RP_DISPLAY_NAME="Slowmonster (staging)"
       RP_ID="staging.slowmonster.com"
       RP_ORIGINS="https://staging.slowmonster.com"
+      MCP_PORT=9091
+      MCP_PUBLIC_URL="https://staging.mcp.slowmonster.com"
+      MCP_AS_ISSUER="https://staging.slowmonster.com"
       ;;
   esac
 
@@ -148,7 +154,18 @@ EOF
   chmod 600 $DIR/keys/$ENV-*.pem
   chown slowmonster:slowmonster $DIR/keys/$ENV-*.pem
 
-  echo "  -> Wrote $DIR/$ENV.env and JWT keys"
+  cat > $DIR/mcp-$ENV.env <<EOF
+SLOWMCP_LISTEN=:$MCP_PORT
+SLOWMCP_PUBLIC_URL=$MCP_PUBLIC_URL
+SLOWMCP_AS_ISSUER=$MCP_AS_ISSUER
+SLOWMCP_GRPC_HOST=127.0.0.1
+SLOWMCP_GRPC_PORT=$GRPC_PORT
+SLOWMCP_GRPC_SKIP_TLS=true
+EOF
+  chmod 600 $DIR/mcp-$ENV.env
+  chown slowmonster:slowmonster $DIR/mcp-$ENV.env
+
+  echo "  -> Wrote $DIR/$ENV.env, $DIR/mcp-$ENV.env, and JWT keys"
 done
 unset PGPASSWORD
 
