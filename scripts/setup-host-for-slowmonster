@@ -198,11 +198,40 @@ PrivateTmp=true
 WantedBy=multi-user.target
 UNIT
 
+cat > /etc/systemd/system/slowmonster-mcp@.service <<'UNIT'
+[Unit]
+Description=Slowmonster MCP Resource Server (%i)
+After=network-online.target slowmonster@%i.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=slowmonster
+Group=slowmonster
+ExecStart=/opt/slowmonster/mcp-%i
+EnvironmentFile=/opt/slowmonster/mcp-%i.env
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:/var/log/slowmonster/mcp-%i.log
+StandardError=append:/var/log/slowmonster/mcp-%i.log
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/slowmonster /var/log/slowmonster
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
 systemctl daemon-reload
 
 for ENV in __ENVS__; do
   systemctl enable slowmonster@$ENV
-  echo "  -> Enabled slowmonster@$ENV"
+  systemctl enable slowmonster-mcp@$ENV
+  echo "  -> Enabled slowmonster@$ENV and slowmonster-mcp@$ENV"
 done
 
 echo "==> Installing CloudWatch agent for log forwarding..."
