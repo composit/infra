@@ -121,6 +121,54 @@ resource "aws_route53_record" "staging_slowmo_sh_aaaa" {
   }
 }
 
+resource "aws_route53_record" "mcp_slowmonster_com_a" {
+  zone_id = aws_route53_zone.slowmonster_com.zone_id
+  name    = "mcp.slowmonster.com"
+  type    = "A"
+
+  alias {
+    name                   = aws_lb.public.dns_name
+    zone_id                = aws_lb.public.zone_id
+    evaluate_target_health = false
+  }
+}
+
+resource "aws_route53_record" "mcp_slowmonster_com_aaaa" {
+  zone_id = aws_route53_zone.slowmonster_com.zone_id
+  name    = "mcp.slowmonster.com"
+  type    = "AAAA"
+
+  alias {
+    name                   = aws_lb.public.dns_name
+    zone_id                = aws_lb.public.zone_id
+    evaluate_target_health = false
+  }
+}
+
+resource "aws_route53_record" "staging_mcp_slowmonster_com_a" {
+  zone_id = aws_route53_zone.slowmonster_com.zone_id
+  name    = "staging.mcp.slowmonster.com"
+  type    = "A"
+
+  alias {
+    name                   = aws_lb.public.dns_name
+    zone_id                = aws_lb.public.zone_id
+    evaluate_target_health = false
+  }
+}
+
+resource "aws_route53_record" "staging_mcp_slowmonster_com_aaaa" {
+  zone_id = aws_route53_zone.slowmonster_com.zone_id
+  name    = "staging.mcp.slowmonster.com"
+  type    = "AAAA"
+
+  alias {
+    name                   = aws_lb.public.dns_name
+    zone_id                = aws_lb.public.zone_id
+    evaluate_target_health = false
+  }
+}
+
 # DNS validation records for the public ACM cert.
 # Each cert SAN gets one CNAME validation record on the matching zone.
 
