@@ -249,6 +249,11 @@ for ENV in __ENVS__; do
             \"file_path\": \"/var/log/slowmonster/${ENV}.log\",
             \"log_group_name\": \"/slowmonster/server\",
             \"log_stream_name\": \"${ENV}\"
+          },
+          {
+            \"file_path\": \"/var/log/slowmonster/mcp-${ENV}.log\",
+            \"log_group_name\": \"/slowmonster/mcp\",
+            \"log_stream_name\": \"${ENV}\"
           }"
 done
 
