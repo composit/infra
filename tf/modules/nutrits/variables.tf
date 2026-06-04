@@ -99,6 +99,18 @@ variable "usda_api_key" {
   sensitive   = true
 }
 
+variable "fatsecret_client_id" {
+  description = "FatSecret OAuth client ID (consumed by nutrition_mcp Lambda; from pass)"
+  type        = string
+  sensitive   = true
+}
+
+variable "fatsecret_client_secret" {
+  description = "FatSecret OAuth client secret (consumed by nutrition_mcp Lambda; from pass)"
+  type        = string
+  sensitive   = true
+}
+
 variable "bedrock_model_id" {
   description = "Bedrock model ID to use"
   type        = string

@@ -52,6 +52,18 @@ variable "usda_api_key" {
   sensitive   = true
 }
 
+variable "fatsecret_client_id" {
+  description = "FatSecret OAuth client ID"
+  type        = string
+  sensitive   = true
+}
+
+variable "fatsecret_client_secret" {
+  description = "FatSecret OAuth client secret"
+  type        = string
+  sensitive   = true
+}
+
 variable "grafana_loki_url" {
   description = "Grafana Cloud Loki endpoint URL"
   type        = string

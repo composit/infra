@@ -130,6 +130,52 @@ resource "aws_dynamodb_table" "jobs" {
   }
 }
 
+# Cache for nutrition lookups (barcode + name-search results).
+# Keyed by `cache_key` (e.g. "barcode:016000275157" or "search:apple:none").
+# TTL written by the Lambda: 30d for barcode, 7d for name search.
+resource "aws_dynamodb_table" "nutrition_cache" {
+  name         = "${var.project_name}-${var.environment}-nutrition-cache"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "cache_key"
+
+  attribute {
+    name = "cache_key"
+    type = "S"
+  }
+
+  ttl {
+    attribute_name = "ttl"
+    enabled        = true
+  }
+
+  tags = {
+    Name        = "${var.project_name}-${var.environment}-nutrition-cache"
+    Environment = var.environment
+    Project     = var.project_name
+  }
+}
+
+# ============================================================================
+# FatSecret OAuth credentials (consumed by nutrition_mcp Lambda)
+# ============================================================================
+
+resource "aws_secretsmanager_secret" "fatsecret" {
+  name = "${var.project_name}/${var.environment}/fatsecret"
+
+  tags = {
+    Environment = var.environment
+    Project     = var.project_name
+  }
+}
+
+resource "aws_secretsmanager_secret_version" "fatsecret" {
+  secret_id = aws_secretsmanager_secret.fatsecret.id
+  secret_string = jsonencode({
+    client_id     = var.fatsecret_client_id
+    client_secret = var.fatsecret_client_secret
+  })
+}
+
 # ============================================================================
 # IAM Roles and Policies
 # ============================================================================
@@ -178,9 +224,12 @@ resource "aws_iam_role_policy" "bedrock_invoke_policy" {
         Resource = "*"
       },
       {
-        Effect   = "Allow"
-        Action   = ["lambda:InvokeFunction"]
-        Resource = aws_lambda_function.usda_mcp.arn
+        Effect = "Allow"
+        Action = ["lambda:InvokeFunction"]
+        Resource = [
+          aws_lambda_function.usda_mcp.arn,
+          aws_lambda_function.nutrition_mcp.arn,
+        ]
       },
       # Allow Lambda to invoke itself for async meal processing
       {
@@ -274,6 +323,57 @@ resource "aws_iam_role" "usda_mcp_lambda_role" {
 resource "aws_iam_role_policy_attachment" "usda_mcp_lambda_basic_execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
   role       = aws_iam_role.usda_mcp_lambda_role.name
+}
+
+# IAM Role for Nutrition MCP Lambda (multi-provider; runs in VPC for stable
+# egress IP so FatSecret IP allowlist works)
+resource "aws_iam_role" "nutrition_mcp_lambda_role" {
+  name = "${var.project_name}-${var.environment}-nutrition-mcp-lambda-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action    = "sts:AssumeRole"
+        Effect    = "Allow"
+        Principal = { Service = "lambda.amazonaws.com" }
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "nutrition_mcp_basic_execution" {
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+  role       = aws_iam_role.nutrition_mcp_lambda_role.name
+}
+
+resource "aws_iam_role_policy_attachment" "nutrition_mcp_vpc_execution" {
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
+  role       = aws_iam_role.nutrition_mcp_lambda_role.name
+}
+
+resource "aws_iam_role_policy" "nutrition_mcp_inline" {
+  name = "${var.project_name}-${var.environment}-nutrition-mcp-inline"
+  role = aws_iam_role.nutrition_mcp_lambda_role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = aws_secretsmanager_secret.fatsecret.arn
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "dynamodb:GetItem",
+          "dynamodb:PutItem",
+        ]
+        Resource = aws_dynamodb_table.nutrition_cache.arn
+      },
+    ]
+  })
 }
 
 # IAM Role for API Gateway CloudWatch logging
@@ -373,12 +473,56 @@ resource "aws_lambda_function" "usda_mcp" {
   ]
 }
 
+# Multi-provider nutrition MCP. Runs IN the VPC so outbound traffic egresses
+# through the shared NAT EIP, which must be allowlisted in FatSecret.
+resource "aws_lambda_function" "nutrition_mcp" {
+  s3_bucket     = var.artifact_bucket
+  s3_key        = "nutrition-mcp/initial/nutrition-mcp-function.zip"
+  function_name = "${var.project_name}-${var.environment}-nutrition-mcp"
+  role          = aws_iam_role.nutrition_mcp_lambda_role.arn
+  handler       = "bootstrap"
+  runtime       = "provided.al2023"
+  timeout       = 30
+  memory_size   = 256
+
+  vpc_config {
+    subnet_ids         = var.private_subnet_ids
+    security_group_ids = [var.lambda_security_group_id]
+  }
+
+  environment {
+    variables = {
+      USDA_API_KEY          = var.usda_api_key
+      FS_SECRET_ARN         = aws_secretsmanager_secret.fatsecret.arn
+      NUTRITION_CACHE_TABLE = aws_dynamodb_table.nutrition_cache.name
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [s3_key, source_code_hash]
+  }
+
+  depends_on = [
+    aws_iam_role_policy_attachment.nutrition_mcp_basic_execution,
+    aws_iam_role_policy_attachment.nutrition_mcp_vpc_execution,
+  ]
+}
+
 # Allow Bedrock to invoke the USDA MCP Lambda function
 # Inline agents use ARN pattern: arn:aws:bedrock:{region}:{account}:agent-alias/INLINE_AGENT/*
 resource "aws_lambda_permission" "allow_bedrock" {
   statement_id  = "AllowBedrockInvoke"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.usda_mcp.function_name
+  principal     = "bedrock.amazonaws.com"
+  source_arn    = "arn:aws:bedrock:${var.aws_region}:${var.aws_account_id}:agent-alias/*"
+}
+
+# Same for the new nutrition MCP Lambda.
+resource "aws_lambda_permission" "allow_bedrock_nutrition" {
+  statement_id  = "AllowBedrockInvokeNutrition"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.nutrition_mcp.function_name
   principal     = "bedrock.amazonaws.com"
   source_arn    = "arn:aws:bedrock:${var.aws_region}:${var.aws_account_id}:agent-alias/*"
 }
