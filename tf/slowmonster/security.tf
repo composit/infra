@@ -65,3 +65,23 @@ resource "aws_security_group_rule" "alb_to_stg_grpc" {
   security_group_id        = data.terraform_remote_state.shared.outputs.bastion_security_group_id
   description              = "slowmonster staging gRPC from ALB"
 }
+
+resource "aws_security_group_rule" "alb_to_prod_mcp" {
+  type                     = "ingress"
+  from_port                = 9090
+  to_port                  = 9090
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.alb.id
+  security_group_id        = data.terraform_remote_state.shared.outputs.bastion_security_group_id
+  description              = "slowmonster prod MCP from ALB"
+}
+
+resource "aws_security_group_rule" "alb_to_stg_mcp" {
+  type                     = "ingress"
+  from_port                = 9091
+  to_port                  = 9091
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.alb.id
+  security_group_id        = data.terraform_remote_state.shared.outputs.bastion_security_group_id
+  description              = "slowmonster staging MCP from ALB"
+}
