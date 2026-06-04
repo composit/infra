@@ -75,6 +75,36 @@ resource "aws_route_table_association" "private" {
   route_table_id = aws_route_table.private.id
 }
 
+# NAT Gateway for outbound internet from private subnets.
+# Used by Lambdas that need to reach external APIs whose providers require
+# IP allowlisting (e.g. FatSecret nutrition API). Without this, the only
+# external connectivity from private subnets is via the interface VPC
+# endpoints below.
+resource "aws_eip" "nat" {
+  domain = "vpc"
+
+  tags = {
+    Name = "${var.project_name}-shared-nat-eip"
+  }
+}
+
+resource "aws_nat_gateway" "main" {
+  allocation_id = aws_eip.nat.id
+  subnet_id     = aws_subnet.public[0].id
+
+  tags = {
+    Name = "${var.project_name}-shared-nat"
+  }
+
+  depends_on = [aws_internet_gateway.main]
+}
+
+resource "aws_route" "private_to_nat" {
+  route_table_id         = aws_route_table.private.id
+  destination_cidr_block = "0.0.0.0/0"
+  nat_gateway_id         = aws_nat_gateway.main.id
+}
+
 # Security group for Lambda functions (used by all environments)
 resource "aws_security_group" "lambda_sg" {
   name        = "${var.project_name}-shared-lambda-sg"

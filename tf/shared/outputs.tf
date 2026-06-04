@@ -27,6 +27,11 @@ output "private_route_table_id" {
   value       = aws_route_table.private.id
 }
 
+output "nat_gateway_eip" {
+  description = "Public IP of the shared NAT gateway. Paste this into FatSecret's IP allowlist console."
+  value       = aws_eip.nat.public_ip
+}
+
 # Security Group Outputs
 output "lambda_security_group_id" {
   description = "ID of the Lambda security group"
