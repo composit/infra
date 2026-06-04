@@ -97,6 +97,7 @@ for ENV in __ENVS__; do
   case "$ENV" in
     prod)
       GRPC_PORT=50051; HTTP_PORT=8080; DB_SCHEMA=slowmonster_prod
+      PUBLIC_HTTP_BASE_URL="https://slowmonster.com"
       RP_DISPLAY_NAME="Slowmonster"
       RP_ID="slowmonster.com"
       RP_ORIGINS="https://slowmonster.com"
@@ -106,6 +107,7 @@ for ENV in __ENVS__; do
       ;;
     staging)
       GRPC_PORT=50052; HTTP_PORT=8081; DB_SCHEMA=slowmonster_staging
+      PUBLIC_HTTP_BASE_URL="https://staging.slowmonster.com"
       RP_DISPLAY_NAME="Slowmonster (staging)"
       RP_ID="staging.slowmonster.com"
       RP_ORIGINS="https://staging.slowmonster.com"
@@ -144,6 +146,7 @@ SLOWMOSRV_COOKIES_SECURE=true
 SLOWMOSRV_RP_DISPLAY_NAME="$RP_DISPLAY_NAME"
 SLOWMOSRV_RP_ID=$RP_ID
 SLOWMOSRV_RP_ORIGINS=$RP_ORIGINS
+SLOWMOSRV_PUBLIC_HTTP_BASE_URL=$PUBLIC_HTTP_BASE_URL
 EOF
   chmod 600 $DIR/$ENV.env
   chown slowmonster:slowmonster $DIR/$ENV.env
