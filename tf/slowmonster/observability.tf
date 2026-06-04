@@ -14,6 +14,15 @@ resource "aws_cloudwatch_log_group" "server" {
   }
 }
 
+resource "aws_cloudwatch_log_group" "mcp" {
+  name              = "/slowmonster/mcp"
+  retention_in_days = 14
+
+  tags = {
+    Project = var.project_name
+  }
+}
+
 # ============================================================================
 # Loki Forwarder Lambda
 # ============================================================================
@@ -101,9 +110,28 @@ resource "aws_iam_role_policy" "bastion_cloudwatch_logs" {
         ]
         Resource = [
           aws_cloudwatch_log_group.server.arn,
-          "${aws_cloudwatch_log_group.server.arn}:*"
+          "${aws_cloudwatch_log_group.server.arn}:*",
+          aws_cloudwatch_log_group.mcp.arn,
+          "${aws_cloudwatch_log_group.mcp.arn}:*"
         ]
       }
     ]
   })
+}
+
+resource "aws_lambda_permission" "mcp_allow_cloudwatch_logs" {
+  statement_id  = "AllowExecutionFromCloudWatchLogsMCP"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.loki_forwarder.function_name
+  principal     = "logs.amazonaws.com"
+  source_arn    = "${aws_cloudwatch_log_group.mcp.arn}:*"
+}
+
+resource "aws_cloudwatch_log_subscription_filter" "mcp_to_loki" {
+  name            = "${var.project_name}-mcp-to-loki"
+  log_group_name  = aws_cloudwatch_log_group.mcp.name
+  filter_pattern  = ""
+  destination_arn = aws_lambda_function.loki_forwarder.arn
+
+  depends_on = [aws_lambda_permission.mcp_allow_cloudwatch_logs]
 }
