@@ -111,6 +111,12 @@ variable "fatsecret_client_secret" {
   sensitive   = true
 }
 
+variable "enable_nutrition_mcp" {
+  description = "If true, sets MCP_LAMBDA_ARN on bedrock_processor so the inline agent uses the new multi-provider nutrition_mcp Lambda. If false (default), the bedrock_processor Go code falls back to the legacy USDA MCP action group."
+  type        = bool
+  default     = false
+}
+
 variable "bedrock_model_id" {
   description = "Bedrock model ID to use"
   type        = string

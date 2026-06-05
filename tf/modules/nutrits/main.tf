@@ -419,7 +419,7 @@ resource "aws_lambda_function" "bedrock_processor" {
   }
 
   environment {
-    variables = {
+    variables = merge({
       DB_HOST             = var.aurora_endpoint
       DB_NAME             = var.aurora_database_name
       DB_USER             = var.aurora_username
@@ -435,7 +435,13 @@ resource "aws_lambda_function" "bedrock_processor" {
       JOBS_TABLE_NAME     = aws_dynamodb_table.jobs.name
       INVITE_CODE         = var.invite_code
       CORS_ALLOWED_ORIGIN = var.cors_allowed_origin
-    }
+      },
+      # Phase F cutover: when enable_nutrition_mcp is true, the bedrock_processor
+      # selects the new multi-provider action group instead of legacy USDA MCP.
+      # Rollback = set enable_nutrition_mcp = false and re-apply (the env var
+      # disappears, Go code falls back to legacy USDA ARN).
+      var.enable_nutrition_mcp ? { MCP_LAMBDA_ARN = aws_lambda_function.nutrition_mcp.arn } : {}
+    )
   }
 
   lifecycle {

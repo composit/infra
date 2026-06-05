@@ -49,6 +49,7 @@ module "app" {
   usda_api_key             = var.usda_api_key
   fatsecret_client_id      = var.fatsecret_client_id
   fatsecret_client_secret  = var.fatsecret_client_secret
+  enable_nutrition_mcp     = true
   artifact_bucket          = data.terraform_remote_state.shared.outputs.artifacts_bucket_name
 }
 
