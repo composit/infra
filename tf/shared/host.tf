@@ -23,6 +23,21 @@ resource "aws_security_group" "host_sg" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
+  # The slowmonster stack (tf/slowmonster/security.tf) attaches additional
+  # ingress to THIS security group via standalone aws_security_group_rule
+  # resources (ALB -> app ports 8080/8081/9090/9091, ALB + Tailscale -> gRPC
+  # 50051/50052). Inline ingress/egress blocks are AUTHORITATIVE: without this
+  # ignore_changes, every `terraform apply` of this shared stack reconciles the
+  # SG back to the inline rules above and REVOKES those cross-stack rules,
+  # taking all slowmonster envs offline (this is what happened 2026-06-06).
+  # Ignoring ingress/egress makes the SG non-authoritative so the inline rules
+  # above seed it on create, but cross-stack standalone rules then survive.
+  # NOTE: with ignore_changes set, later edits to the inline blocks above won't
+  # apply — manage rule changes via standalone aws_security_group_rule instead.
+  lifecycle {
+    ignore_changes = [ingress, egress]
+  }
+
   tags = {
     Name = "${var.project_name}-shared-host-sg"
   }
