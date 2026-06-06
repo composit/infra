@@ -41,6 +41,18 @@ locals {
       resource_id = aws_api_gateway_resource.user_goals.id
       methods     = "GET,PUT,OPTIONS"
     }
+    uploads_meal_image = {
+      resource_id = aws_api_gateway_resource.uploads_meal_image.id
+      methods     = "OPTIONS,POST"
+    }
+    describe_meal_image = {
+      resource_id = aws_api_gateway_resource.describe_meal_image.id
+      methods     = "OPTIONS,POST"
+    }
+    meal_image_url = {
+      resource_id = aws_api_gateway_resource.meal_image_url.id
+      methods     = "GET,OPTIONS"
+    }
   }
 
   # Map of actual API methods (non-OPTIONS) for method/integration responses
@@ -672,6 +684,36 @@ resource "aws_api_gateway_resource" "job_id" {
   path_part   = "{jobId}"
 }
 
+resource "aws_api_gateway_resource" "uploads" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_rest_api.nutrits_api.root_resource_id
+  path_part   = "uploads"
+}
+
+resource "aws_api_gateway_resource" "uploads_meal_image" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_resource.uploads.id
+  path_part   = "meal-image"
+}
+
+resource "aws_api_gateway_resource" "describe_meal_image" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_rest_api.nutrits_api.root_resource_id
+  path_part   = "describe-meal-image"
+}
+
+resource "aws_api_gateway_resource" "meal_id" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_resource.meals.id
+  path_part   = "{id}"
+}
+
+resource "aws_api_gateway_resource" "meal_image_url" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_resource.meal_id.id
+  path_part   = "image-url"
+}
+
 # API Methods - POST/GET/DELETE
 resource "aws_api_gateway_method" "analyze_meal_post" {
   rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
@@ -745,6 +787,31 @@ resource "aws_api_gateway_method" "user_goals_put" {
   resource_id   = aws_api_gateway_resource.user_goals.id
   http_method   = "PUT"
   authorization = "NONE"
+}
+
+resource "aws_api_gateway_method" "uploads_meal_image_post" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.uploads_meal_image.id
+  http_method   = "POST"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_method" "describe_meal_image_post" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.describe_meal_image.id
+  http_method   = "POST"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_method" "meal_image_url_get" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.meal_image_url.id
+  http_method   = "GET"
+  authorization = "NONE"
+
+  request_parameters = {
+    "method.request.path.id" = true
+  }
 }
 
 # API Integrations
@@ -835,6 +902,34 @@ resource "aws_api_gateway_integration" "user_goals_put_integration" {
   rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
   resource_id             = aws_api_gateway_resource.user_goals.id
   http_method             = aws_api_gateway_method.user_goals_put.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "uploads_meal_image_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.uploads_meal_image.id
+  http_method             = aws_api_gateway_method.uploads_meal_image_post.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "describe_meal_image_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.describe_meal_image.id
+  http_method             = aws_api_gateway_method.describe_meal_image_post.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+  timeout_milliseconds    = 29000 # vision Converse call can be slow
+}
+
+resource "aws_api_gateway_integration" "meal_image_url_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.meal_image_url.id
+  http_method             = aws_api_gateway_method.meal_image_url_get.http_method
   integration_http_method = "POST"
   type                    = "AWS_PROXY"
   uri                     = aws_lambda_function.bedrock_processor.invoke_arn
@@ -991,6 +1086,36 @@ resource "aws_api_gateway_method_response" "user_goals_put_response" {
   }
 }
 
+resource "aws_api_gateway_method_response" "uploads_meal_image_post_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.uploads_meal_image.id
+  http_method = aws_api_gateway_method.uploads_meal_image_post.http_method
+  status_code = "200"
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = true
+  }
+}
+
+resource "aws_api_gateway_method_response" "describe_meal_image_post_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.describe_meal_image.id
+  http_method = aws_api_gateway_method.describe_meal_image_post.http_method
+  status_code = "200"
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = true
+  }
+}
+
+resource "aws_api_gateway_method_response" "meal_image_url_get_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.meal_image_url.id
+  http_method = aws_api_gateway_method.meal_image_url_get.http_method
+  status_code = "200"
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = true
+  }
+}
+
 # Integration responses for actual methods
 resource "aws_api_gateway_integration_response" "analyze_meal_post_integration_response" {
   rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
@@ -1091,6 +1216,39 @@ resource "aws_api_gateway_integration_response" "user_goals_put_integration_resp
   depends_on = [aws_api_gateway_integration.user_goals_put_integration]
 }
 
+resource "aws_api_gateway_integration_response" "uploads_meal_image_post_integration_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.uploads_meal_image.id
+  http_method = aws_api_gateway_method.uploads_meal_image_post.http_method
+  status_code = aws_api_gateway_method_response.uploads_meal_image_post_response.status_code
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = "'*'"
+  }
+  depends_on = [aws_api_gateway_integration.uploads_meal_image_integration]
+}
+
+resource "aws_api_gateway_integration_response" "describe_meal_image_post_integration_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.describe_meal_image.id
+  http_method = aws_api_gateway_method.describe_meal_image_post.http_method
+  status_code = aws_api_gateway_method_response.describe_meal_image_post_response.status_code
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = "'*'"
+  }
+  depends_on = [aws_api_gateway_integration.describe_meal_image_integration]
+}
+
+resource "aws_api_gateway_integration_response" "meal_image_url_get_integration_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.meal_image_url.id
+  http_method = aws_api_gateway_method.meal_image_url_get.http_method
+  status_code = aws_api_gateway_method_response.meal_image_url_get_response.status_code
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = "'*'"
+  }
+  depends_on = [aws_api_gateway_integration.meal_image_url_integration]
+}
+
 # API Deployment and Stage
 resource "aws_api_gateway_deployment" "nutrits_deployment" {
   depends_on = [
@@ -1105,6 +1263,9 @@ resource "aws_api_gateway_deployment" "nutrits_deployment" {
     aws_api_gateway_integration.job_integration,
     aws_api_gateway_integration.user_goals_get_integration,
     aws_api_gateway_integration.user_goals_put_integration,
+    aws_api_gateway_integration.uploads_meal_image_integration,
+    aws_api_gateway_integration.describe_meal_image_integration,
+    aws_api_gateway_integration.meal_image_url_integration,
     # CORS OPTIONS integrations (consolidated)
     aws_api_gateway_integration.cors_options_integration,
   ]
@@ -1124,6 +1285,11 @@ resource "aws_api_gateway_deployment" "nutrits_deployment" {
       aws_api_gateway_resource.job_id.id,
       aws_api_gateway_resource.user.id,
       aws_api_gateway_resource.user_goals.id,
+      aws_api_gateway_resource.uploads.id,
+      aws_api_gateway_resource.uploads_meal_image.id,
+      aws_api_gateway_resource.describe_meal_image.id,
+      aws_api_gateway_resource.meal_id.id,
+      aws_api_gateway_resource.meal_image_url.id,
       # Main API methods
       aws_api_gateway_method.analyze_meal_post.id,
       aws_api_gateway_method.meals_get.id,
@@ -1135,6 +1301,9 @@ resource "aws_api_gateway_deployment" "nutrits_deployment" {
       aws_api_gateway_method.job_get.id,
       aws_api_gateway_method.user_goals_get.id,
       aws_api_gateway_method.user_goals_put.id,
+      aws_api_gateway_method.uploads_meal_image_post.id,
+      aws_api_gateway_method.describe_meal_image_post.id,
+      aws_api_gateway_method.meal_image_url_get.id,
       # CORS OPTIONS methods (consolidated - use values to get all IDs)
       [for k, v in aws_api_gateway_method.cors_options : v.id],
       # CORS OPTIONS integration responses
