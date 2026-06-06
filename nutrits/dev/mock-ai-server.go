@@ -9,6 +9,7 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 )
 
 var port = getEnvOrDefault("PORT", "8081")
@@ -154,8 +155,12 @@ func invokeAgentHandler(w http.ResponseWriter, r *http.Request) {
 
 	var responseText string
 
-	// Determine if this is a meal analysis or chat request
-	if regexp.MustCompile(`MEAL HISTORY`).MatchString(req.Prompt) &&
+	// Vision describe-meal-image request (VisionAgent posts this prefix in mock mode).
+	if strings.HasPrefix(req.Prompt, "DESCRIBE_MEAL_IMAGE:") {
+		responseText = "- grilled chicken breast, grilled, ~6 oz\n" +
+			"- broccoli, steamed, ~1 cup\n" +
+			"- brown rice, cooked, ~1/2 cup"
+	} else if regexp.MustCompile(`MEAL HISTORY`).MatchString(req.Prompt) &&
 		regexp.MustCompile(`USER QUESTION:`).MatchString(req.Prompt) {
 		// This is a chat request
 		questionRe := regexp.MustCompile(`USER QUESTION: (.+?)(?:\n|$)`)

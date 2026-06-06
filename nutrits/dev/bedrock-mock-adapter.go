@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Package main provides mock adapter for Bedrock in local development.
 //
 // INSTRUCTIONS FOR USE:

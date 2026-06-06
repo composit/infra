@@ -65,3 +65,8 @@ output "api_gateway_log_group_arn" {
   description = "ARN of the API Gateway CloudWatch log group"
   value       = aws_cloudwatch_log_group.api_gateway_logs.arn
 }
+
+output "meal_images_bucket" {
+  description = "Name of the meal images S3 bucket"
+  value       = aws_s3_bucket.meal_images.id
+}
