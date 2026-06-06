@@ -143,3 +143,9 @@ variable "artifact_bucket" {
   type        = string
 }
 
+variable "bedrock_vision_model_id" {
+  description = "Bedrock model ID for meal-image vision description (Converse API). Must be vision-capable and enabled in the account. Defaults to the Sonnet 4.6 cross-region inference profile; falls back to Sonnet 4.5 if 4.6 access is not enabled (verified at deploy time)."
+  type        = string
+  default     = "us.anthropic.claude-sonnet-4-6-20251101-v1:0"
+}
+
