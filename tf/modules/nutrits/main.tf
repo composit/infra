@@ -283,6 +283,12 @@ resource "aws_iam_role_policy" "bedrock_invoke_policy" {
         Effect   = "Allow"
         Action   = ["lambda:InvokeFunction"]
         Resource = aws_lambda_function.bedrock_processor.arn
+      },
+      # Read meal images uploaded by the browser (presigned PUT goes direct to S3).
+      {
+        Effect   = "Allow"
+        Action   = ["s3:GetObject"]
+        Resource = "${aws_s3_bucket.meal_images.arn}/*"
       }
     ]
   })
@@ -467,21 +473,23 @@ resource "aws_lambda_function" "bedrock_processor" {
 
   environment {
     variables = merge({
-      DB_HOST             = var.aurora_endpoint
-      DB_NAME             = var.aurora_database_name
-      DB_USER             = var.aurora_username
-      DB_PORT             = var.aurora_port
-      DB_SECRET_ARN       = var.db_secret_arn
-      DB_SCHEMA           = var.db_schema
-      BEDROCK_MODEL_ID    = var.bedrock_model_id
-      JWT_SECRET          = var.jwt_secret
-      AWS_ACCOUNT_ID      = var.aws_account_id
-      PROJECT_NAME        = var.project_name
-      ENVIRONMENT         = var.environment
-      AGENT_INSTRUCTION   = var.agent_instruction
-      JOBS_TABLE_NAME     = aws_dynamodb_table.jobs.name
-      INVITE_CODE         = var.invite_code
-      CORS_ALLOWED_ORIGIN = var.cors_allowed_origin
+      DB_HOST                 = var.aurora_endpoint
+      DB_NAME                 = var.aurora_database_name
+      DB_USER                 = var.aurora_username
+      DB_PORT                 = var.aurora_port
+      DB_SECRET_ARN           = var.db_secret_arn
+      DB_SCHEMA               = var.db_schema
+      BEDROCK_MODEL_ID        = var.bedrock_model_id
+      JWT_SECRET              = var.jwt_secret
+      AWS_ACCOUNT_ID          = var.aws_account_id
+      PROJECT_NAME            = var.project_name
+      ENVIRONMENT             = var.environment
+      AGENT_INSTRUCTION       = var.agent_instruction
+      JOBS_TABLE_NAME         = aws_dynamodb_table.jobs.name
+      INVITE_CODE             = var.invite_code
+      CORS_ALLOWED_ORIGIN     = var.cors_allowed_origin
+      MEAL_IMAGES_BUCKET      = aws_s3_bucket.meal_images.id
+      BEDROCK_VISION_MODEL_ID = var.bedrock_vision_model_id
       },
       # Phase F cutover: when enable_nutrition_mcp is true, the bedrock_processor
       # selects the new multi-provider action group instead of legacy USDA MCP.
