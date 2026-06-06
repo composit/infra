@@ -20,6 +20,9 @@ deploy-shared:
     export TF_VAR_grafana_loki_url=$(pass show "grafana/nutrits/loki/url")
     export TF_VAR_grafana_loki_username=$(pass show "grafana/nutrits/loki/username")
     export TF_VAR_grafana_loki_api_key=$(pass show "grafana/nutrits/loki/api-key")
+    export TF_VAR_admin_email="botpile@slowmo.to"
+    export TF_VAR_admin_family_name="Pile"
+    export TF_VAR_admin_given_name="Bot"
     terraform apply
 
 # ---------- Deploy: nutrits ----------
