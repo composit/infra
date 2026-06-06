@@ -296,10 +296,12 @@ resource "aws_iam_role_policy" "bedrock_invoke_policy" {
         Action   = ["lambda:InvokeFunction"]
         Resource = aws_lambda_function.bedrock_processor.arn
       },
-      # Read meal images uploaded by the browser (presigned PUT goes direct to S3).
+      # Meal images: the Lambda generates presigned PUT (upload) and GET URLs, and
+      # reads objects server-side for vision description. Presigned URLs are
+      # authorized as this role, so it needs both PutObject and GetObject.
       {
         Effect   = "Allow"
-        Action   = ["s3:GetObject"]
+        Action   = ["s3:PutObject", "s3:GetObject"]
         Resource = "${aws_s3_bucket.meal_images.arn}/*"
       }
     ]
