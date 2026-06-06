@@ -41,11 +41,11 @@ resource "aws_rds_cluster" "aurora_cluster" {
   db_subnet_group_name   = aws_db_subnet_group.aurora_subnet_group.name
   vpc_security_group_ids = [aws_security_group.aurora_sg.id]
 
-  backup_retention_period = 7
-  preferred_backup_window = "07:00-09:00"
-  skip_final_snapshot          = var.skip_final_snapshot
-  final_snapshot_identifier    = "${var.project_name}-shared-aurora-final"
-  enable_http_endpoint    = true
+  backup_retention_period   = 7
+  preferred_backup_window   = "07:00-09:00"
+  skip_final_snapshot       = var.skip_final_snapshot
+  final_snapshot_identifier = "${var.project_name}-shared-aurora-final"
+  enable_http_endpoint      = true
 
   serverlessv2_scaling_configuration {
     max_capacity = 2

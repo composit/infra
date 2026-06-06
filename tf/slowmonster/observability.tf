@@ -50,14 +50,14 @@ resource "aws_iam_role_policy_attachment" "loki_forwarder_basic_execution" {
 }
 
 resource "aws_lambda_function" "loki_forwarder" {
-  s3_bucket        = data.terraform_remote_state.shared.outputs.artifacts_bucket_name
-  s3_key           = "loki-forwarder/${var.loki_forwarder_version}/loki_forwarder.zip"
-  function_name    = "${var.project_name}-loki-forwarder"
-  role             = aws_iam_role.loki_forwarder.arn
-  handler          = "bootstrap"
-  runtime          = "provided.al2023"
-  timeout          = 30
-  memory_size      = 128
+  s3_bucket     = data.terraform_remote_state.shared.outputs.artifacts_bucket_name
+  s3_key        = "loki-forwarder/${var.loki_forwarder_version}/loki_forwarder.zip"
+  function_name = "${var.project_name}-loki-forwarder"
+  role          = aws_iam_role.loki_forwarder.arn
+  handler       = "bootstrap"
+  runtime       = "provided.al2023"
+  timeout       = 30
+  memory_size   = 128
 
   environment {
     variables = {
