@@ -86,7 +86,10 @@ resource "aws_iam_policy" "ci_deploy" {
         ]
         Resource = local.ci_cloudfront_distributions
       },
-      # Read shared config from SSM (e.g. host instance ID)
+      # Read shared config from SSM (e.g. host instance ID) and the per-env
+      # API Gateway URL that the UI build bakes into the bundle as VITE_API_URL
+      # (scripts/deploy-ui.sh). Without the /nutrits/*/api-gateway-url grant the
+      # build silently fell back to a placeholder URL and shipped a broken SPA.
       {
         Sid    = "SSMGetParameters"
         Effect = "Allow"
@@ -94,7 +97,8 @@ resource "aws_iam_policy" "ci_deploy" {
           "ssm:GetParameter"
         ]
         Resource = [
-          "arn:aws:ssm:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:parameter/shared/*"
+          "arn:aws:ssm:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:parameter/shared/*",
+          "arn:aws:ssm:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:parameter/nutrits/*/api-gateway-url"
         ]
       },
       # Deploy to host via SSM
