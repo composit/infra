@@ -105,6 +105,40 @@ resource "aws_iam_role_policy" "host_secrets" {
   })
 }
 
+# Allow the bastion to run DB migrations dispatched by CI:
+#   - read the DB-admin secret (host/port/username/password)
+#   - download the migrate bundle from the artifacts bucket
+resource "aws_iam_role_policy" "host_migrate" {
+  name = "${var.project_name}-shared-bastion-migrate"
+  role = aws_iam_role.host_role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ReadDBSecret"
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = [aws_secretsmanager_secret.db_password.arn]
+      },
+      {
+        Sid      = "ReadMigrateBundle"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject"]
+        Resource = ["${aws_s3_bucket.artifacts.arn}/migrate/*"]
+      }
+    ]
+  })
+}
+
+# Publish the DB-admin secret id so CI (which cannot list secrets) can tell the
+# bastion which secret to read. Mirrors /shared/bastion-instance-id.
+resource "aws_ssm_parameter" "db_secret_id" {
+  name  = "/shared/db-secret-id"
+  type  = "String"
+  value = aws_secretsmanager_secret.db_password.id
+}
+
 # Tailscale auth key in Secrets Manager
 resource "aws_secretsmanager_secret" "tailscale_auth_key" {
   name = "${var.project_name}-shared-tailscale-auth-key"
