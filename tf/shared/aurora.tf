@@ -50,6 +50,10 @@ resource "aws_rds_cluster" "aurora_cluster" {
   serverlessv2_scaling_configuration {
     max_capacity = 2
     min_capacity = 0
+    # Stay warm for 1h after the last connection before pausing to zero, so an
+    # idle browser tab within a work session doesn't pay the ~15-30s resume cost
+    # on its next request. Still scales to zero when genuinely idle (overnight).
+    seconds_until_auto_pause = 3600
   }
 
   tags = {
