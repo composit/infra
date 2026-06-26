@@ -1,7 +1,8 @@
 # Internet-facing ALB fronting slowmonster.
-# Single listener on :443 with the multi-SAN ACM cert.
-# Host-header rules route to four target groups, each pointing at the host
-# instance on a different port (HTTP for prod/staging web, gRPC for prod/staging API).
+# Listener on :443 (multi-SAN ACM cert) serves the web (slowmonster.com) and MCP hosts.
+# A second listener on :8443 (same cert) serves the slowmo.sh / staging.slowmo.sh gRPC hosts.
+# Host-header rules route to target groups, each pointing at the host instance on a
+# different port (HTTP for prod/staging web, gRPC for prod/staging API, HTTP for MCP).
 
 resource "aws_security_group" "alb" {
   name        = "slowmonster-alb"
@@ -24,6 +25,15 @@ resource "aws_security_group" "alb" {
     cidr_blocks      = ["0.0.0.0/0"]
     ipv6_cidr_blocks = ["::/0"]
     description      = "HTTPS from the world"
+  }
+
+  ingress {
+    from_port        = 8443
+    to_port          = 8443
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = ["::/0"]
+    description      = "HTTPS gRPC (slowmo.sh) from the world"
   }
 
   egress {
@@ -202,6 +212,28 @@ resource "aws_lb_listener" "https" {
   }
 }
 
+resource "aws_lb_listener" "grpc" {
+  load_balancer_arn = aws_lb.public.arn
+  port              = 8443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = aws_acm_certificate_validation.public.certificate_arn
+
+  default_action {
+    type = "fixed-response"
+
+    fixed_response {
+      content_type = "text/plain"
+      message_body = "not found"
+      status_code  = "404"
+    }
+  }
+
+  tags = {
+    Project = "slowmonster"
+  }
+}
+
 resource "aws_lb_listener" "http_redirect" {
   load_balancer_arn = aws_lb.public.arn
   port              = 80
@@ -257,7 +289,7 @@ resource "aws_lb_listener_rule" "stg_http" {
 }
 
 resource "aws_lb_listener_rule" "prod_grpc" {
-  listener_arn = aws_lb_listener.https.arn
+  listener_arn = aws_lb_listener.grpc.arn
   priority     = 120
 
   action {
@@ -273,7 +305,7 @@ resource "aws_lb_listener_rule" "prod_grpc" {
 }
 
 resource "aws_lb_listener_rule" "stg_grpc" {
-  listener_arn = aws_lb_listener.https.arn
+  listener_arn = aws_lb_listener.grpc.arn
   priority     = 130
 
   action {
