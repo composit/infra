@@ -184,6 +184,17 @@ resource "aws_instance" "host" {
   iam_instance_profile   = aws_iam_instance_profile.host_profile.name
   key_name               = "jokey"
 
+  # The AL2023 AMI defaults to a 2 GiB root volume, which filled with
+  # unrotated /var/log/slowmonster/*.log and wedged the host on 2026-06-26
+  # (SSM could no longer write, so every deploy silently failed and rolled
+  # back). 20 GiB plus logrotate (see setup-host-for-slowmonster) keeps it
+  # comfortably bounded. Grown in place — increasing volume_size is an
+  # in-place EBS modify, not a host replacement.
+  root_block_device {
+    volume_size = 20
+    volume_type = "gp3"
+  }
+
   user_data = <<-EOF
     #!/bin/bash
     set -e
@@ -215,8 +226,16 @@ resource "aws_instance" "host" {
     Name = "${var.project_name}-shared-host"
   }
 
+  # `ami` resolves to the LATEST Amazon Linux 2023 image via the data source
+  # above, so without this ignore_changes every AL2023 release makes the next
+  # `terraform apply` of this shared stack REPLACE the host. The replacement
+  # runs only user_data (no slowmonster provisioning), so it comes up bare and
+  # the ALB has no healthy target -> slowmonster.com 503s until the host is
+  # re-run through `setup-host-for-slowmonster` + `deploy` (this is what
+  # happened 2026-06-25). Ignoring `ami` keeps the host a pet: AMI upgrades are
+  # now a deliberate, manual taint/replace followed by re-provisioning.
   lifecycle {
-    ignore_changes = [user_data]
+    ignore_changes = [user_data, ami]
   }
 }
 
