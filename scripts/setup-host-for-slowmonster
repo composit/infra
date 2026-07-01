@@ -237,6 +237,25 @@ for ENV in __ENVS__; do
   echo "  -> Enabled slowmonster@$ENV and slowmonster-mcp@$ENV"
 done
 
+echo "==> Installing logrotate config for slowmonster logs..."
+
+# The units log via `StandardOutput=append:` with no built-in cap; unrotated,
+# these filled the root volume and wedged the host on 2026-06-26. copytruncate
+# is required because the Go services don't reopen their log file on a signal
+# and systemd holds the fd open. logrotate is triggered by its packaged
+# systemd timer / daily cron, so a drop-in here is picked up automatically.
+cat > /etc/logrotate.d/slowmonster <<'ROTATE'
+/var/log/slowmonster/*.log {
+    size 100M
+    rotate 5
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}
+ROTATE
+
 echo "==> Installing CloudWatch agent for log forwarding..."
 
 yum install -y amazon-cloudwatch-agent

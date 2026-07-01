@@ -1,0 +1,22 @@
+# Rotation for slowmonster service logs.
+#
+# The systemd units write with `StandardOutput=append:` (see
+# slowmonster@.service / slowmonster-mcp@.service), which is an ever-growing
+# file with no built-in cap. Left unrotated these filled the host's root
+# volume and wedged it on 2026-06-26. The CloudWatch agent tails these same
+# files and forwards them, so the local copies are only a spillover buffer
+# and are safe to rotate aggressively.
+#
+# copytruncate is required: the Go services do not reopen their log file on a
+# signal and systemd holds the fd open, so a rename-and-create rotation would
+# leave them writing to the old inode forever. copytruncate truncates in place
+# so the existing fd keeps writing to the emptied file.
+/var/log/slowmonster/*.log {
+    size 100M
+    rotate 5
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}
