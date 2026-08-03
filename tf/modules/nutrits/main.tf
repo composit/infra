@@ -75,7 +75,7 @@ locals {
     }
     webauthn_credential_id = {
       resource_id = aws_api_gateway_resource.webauthn_credential_id.id
-      methods     = "DELETE,OPTIONS"
+      methods     = "DELETE,OPTIONS,PATCH"
     }
   }
 
@@ -984,6 +984,17 @@ resource "aws_api_gateway_method" "webauthn_credential_delete" {
   }
 }
 
+resource "aws_api_gateway_method" "webauthn_credential_patch" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.webauthn_credential_id.id
+  http_method   = "PATCH"
+  authorization = "NONE"
+
+  request_parameters = {
+    "method.request.path.id" = true
+  }
+}
+
 # API Integrations
 resource "aws_api_gateway_integration" "analyze_meal_integration" {
   rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
@@ -1154,6 +1165,15 @@ resource "aws_api_gateway_integration" "webauthn_credential_delete_integration" 
   rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
   resource_id             = aws_api_gateway_resource.webauthn_credential_id.id
   http_method             = aws_api_gateway_method.webauthn_credential_delete.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "webauthn_credential_patch_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.webauthn_credential_id.id
+  http_method             = aws_api_gateway_method.webauthn_credential_patch.http_method
   integration_http_method = "POST"
   type                    = "AWS_PROXY"
   uri                     = aws_lambda_function.bedrock_processor.invoke_arn
@@ -1400,6 +1420,16 @@ resource "aws_api_gateway_method_response" "webauthn_credential_delete_response"
   }
 }
 
+resource "aws_api_gateway_method_response" "webauthn_credential_patch_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.webauthn_credential_id.id
+  http_method = aws_api_gateway_method.webauthn_credential_patch.http_method
+  status_code = "200"
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = true
+  }
+}
+
 # Integration responses for actual methods
 resource "aws_api_gateway_integration_response" "analyze_meal_post_integration_response" {
   rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
@@ -1599,6 +1629,17 @@ resource "aws_api_gateway_integration_response" "webauthn_credential_delete_inte
   depends_on = [aws_api_gateway_integration.webauthn_credential_delete_integration]
 }
 
+resource "aws_api_gateway_integration_response" "webauthn_credential_patch_integration_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.webauthn_credential_id.id
+  http_method = aws_api_gateway_method.webauthn_credential_patch.http_method
+  status_code = aws_api_gateway_method_response.webauthn_credential_patch_response.status_code
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = "'*'"
+  }
+  depends_on = [aws_api_gateway_integration.webauthn_credential_patch_integration]
+}
+
 # API Deployment and Stage
 resource "aws_api_gateway_deployment" "nutrits_deployment" {
   depends_on = [
@@ -1622,6 +1663,7 @@ resource "aws_api_gateway_deployment" "nutrits_deployment" {
     aws_api_gateway_integration.webauthn_login_finish_integration,
     aws_api_gateway_integration.webauthn_credentials_integration,
     aws_api_gateway_integration.webauthn_credential_delete_integration,
+    aws_api_gateway_integration.webauthn_credential_patch_integration,
     # CORS OPTIONS integrations (consolidated)
     aws_api_gateway_integration.cors_options_integration,
   ]
@@ -1675,6 +1717,7 @@ resource "aws_api_gateway_deployment" "nutrits_deployment" {
       aws_api_gateway_method.webauthn_login_finish_post.id,
       aws_api_gateway_method.webauthn_credentials_get.id,
       aws_api_gateway_method.webauthn_credential_delete.id,
+      aws_api_gateway_method.webauthn_credential_patch.id,
       # CORS OPTIONS methods (consolidated - use values to get all IDs)
       [for k, v in aws_api_gateway_method.cors_options : v.id],
       # CORS OPTIONS integration responses
