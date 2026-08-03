@@ -102,6 +102,15 @@ services:
       AWS_SECRET_ACCESS_KEY: minio123
       AWS_REGION: us-east-1
       BEDROCK_VISION_MODEL_ID: mock-vision
+      # WebAuthn (passkeys). The RP vars are hard-required by the server's
+      # validateConfig even in local mode. WEBAUTHN_SESSIONS_TABLE is left
+      # unset on purpose: like JOBS_TABLE_NAME, there is no DynamoDB in the
+      # dev stack, so the Go default table name is used and DynamoDB calls
+      # fail soft at request time. Passkey register/login ceremonies are
+      # therefore not testable locally; password login still works.
+      WEBAUTHN_RP_ID: localhost
+      WEBAUTHN_RP_ORIGINS: http://localhost:5173
+      WEBAUTHN_RP_DISPLAY_NAME: Nutrits
     depends_on:
       postgres:
         condition: service_healthy

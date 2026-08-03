@@ -373,6 +373,14 @@ lsof -i :8080
    - CORS handled in code
    - Same endpoints
 
+6. **DynamoDB (jobs, webauthn-sessions)** → Not available locally
+   - `JOBS_TABLE_NAME` and `WEBAUTHN_SESSIONS_TABLE` are intentionally unset;
+     the Go defaults are used and DynamoDB calls fail soft at request time
+   - Passkey (WebAuthn) register/login ceremonies cannot complete locally
+     because the challenge session store is DynamoDB-backed; the
+     `WEBAUTHN_RP_*` vars are still set (required at startup) and
+     password login works normally
+
 ### What's NOT Mocked
 
 - **Database Schema**: Identical to production
