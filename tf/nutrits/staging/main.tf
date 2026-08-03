@@ -46,6 +46,7 @@ module "app" {
   jwt_secret               = var.jwt_secret
   invite_code              = var.invite_code
   cors_allowed_origin      = var.cors_allowed_origin
+  app_domain               = var.domain_name
   usda_api_key             = var.usda_api_key
   fatsecret_client_id      = var.fatsecret_client_id
   fatsecret_client_secret  = var.fatsecret_client_secret

@@ -93,6 +93,11 @@ variable "cors_allowed_origin" {
   type        = string
 }
 
+variable "app_domain" {
+  description = "Public domain the frontend is served from (no scheme, e.g. app.example.com). Used as the WebAuthn Relying Party ID; passkeys created against it are scoped to this domain, so changing it invalidates existing passkeys."
+  type        = string
+}
+
 variable "usda_api_key" {
   description = "USDA Food Data Central API key"
   type        = string

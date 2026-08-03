@@ -53,6 +53,30 @@ locals {
       resource_id = aws_api_gateway_resource.meal_image_url.id
       methods     = "GET,OPTIONS"
     }
+    webauthn_register_begin = {
+      resource_id = aws_api_gateway_resource.webauthn_register_begin.id
+      methods     = "OPTIONS,POST"
+    }
+    webauthn_register_finish = {
+      resource_id = aws_api_gateway_resource.webauthn_register_finish.id
+      methods     = "OPTIONS,POST"
+    }
+    webauthn_login_begin = {
+      resource_id = aws_api_gateway_resource.webauthn_login_begin.id
+      methods     = "OPTIONS,POST"
+    }
+    webauthn_login_finish = {
+      resource_id = aws_api_gateway_resource.webauthn_login_finish.id
+      methods     = "OPTIONS,POST"
+    }
+    webauthn_credentials = {
+      resource_id = aws_api_gateway_resource.webauthn_credentials.id
+      methods     = "GET,OPTIONS"
+    }
+    webauthn_credential_id = {
+      resource_id = aws_api_gateway_resource.webauthn_credential_id.id
+      methods     = "DELETE,OPTIONS"
+    }
   }
 
   # Map of actual API methods (non-OPTIONS) for method/integration responses
@@ -162,6 +186,30 @@ resource "aws_dynamodb_table" "nutrition_cache" {
 
   tags = {
     Name        = "${var.project_name}-${var.environment}-nutrition-cache"
+    Environment = var.environment
+    Project     = var.project_name
+  }
+}
+
+# Short-lived WebAuthn ceremony sessions (passkey register/login challenges).
+# Keyed by `session_id`; TTL written by the Lambda on `expires_at`.
+resource "aws_dynamodb_table" "webauthn_sessions" {
+  name         = "${var.project_name}-${var.environment}-webauthn-sessions"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "session_id"
+
+  attribute {
+    name = "session_id"
+    type = "S"
+  }
+
+  ttl {
+    attribute_name = "expires_at"
+    enabled        = true
+  }
+
+  tags = {
+    Name        = "${var.project_name}-${var.environment}-webauthn-sessions"
     Environment = var.environment
     Project     = var.project_name
   }
@@ -364,6 +412,15 @@ resource "aws_iam_role_policy" "lambda_dynamodb_policy" {
           aws_dynamodb_table.jobs.arn,
           "${aws_dynamodb_table.jobs.arn}/index/*"
         ]
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "dynamodb:PutItem",
+          "dynamodb:DeleteItem",
+          "dynamodb:GetItem"
+        ]
+        Resource = aws_dynamodb_table.webauthn_sessions.arn
       }
     ]
   })
@@ -504,6 +561,13 @@ resource "aws_lambda_function" "bedrock_processor" {
       CORS_ALLOWED_ORIGIN     = var.cors_allowed_origin
       MEAL_IMAGES_BUCKET      = aws_s3_bucket.meal_images.id
       BEDROCK_VISION_MODEL_ID = var.bedrock_vision_model_id
+      # WebAuthn (passkeys): the RP ID must be the domain the frontend is
+      # served from; origins must match the browser origin exactly. The app's
+      # validateConfig hard-requires the three RP vars at startup.
+      WEBAUTHN_RP_ID           = var.app_domain
+      WEBAUTHN_RP_ORIGINS      = "https://${var.app_domain}"
+      WEBAUTHN_RP_DISPLAY_NAME = "Nutrits"
+      WEBAUTHN_SESSIONS_TABLE  = aws_dynamodb_table.webauthn_sessions.name
       },
       # Phase F cutover: when enable_nutrition_mcp is true, the bedrock_processor
       # selects the new multi-provider action group instead of legacy USDA MCP.
@@ -716,6 +780,62 @@ resource "aws_api_gateway_resource" "meal_image_url" {
   path_part   = "image-url"
 }
 
+# WebAuthn (passkey) resources: /webauthn/{register,login}/{begin,finish},
+# /webauthn/credentials and /webauthn/credentials/{id}
+resource "aws_api_gateway_resource" "webauthn" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_rest_api.nutrits_api.root_resource_id
+  path_part   = "webauthn"
+}
+
+resource "aws_api_gateway_resource" "webauthn_register" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_resource.webauthn.id
+  path_part   = "register"
+}
+
+resource "aws_api_gateway_resource" "webauthn_register_begin" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_resource.webauthn_register.id
+  path_part   = "begin"
+}
+
+resource "aws_api_gateway_resource" "webauthn_register_finish" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_resource.webauthn_register.id
+  path_part   = "finish"
+}
+
+resource "aws_api_gateway_resource" "webauthn_login" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_resource.webauthn.id
+  path_part   = "login"
+}
+
+resource "aws_api_gateway_resource" "webauthn_login_begin" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_resource.webauthn_login.id
+  path_part   = "begin"
+}
+
+resource "aws_api_gateway_resource" "webauthn_login_finish" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_resource.webauthn_login.id
+  path_part   = "finish"
+}
+
+resource "aws_api_gateway_resource" "webauthn_credentials" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_resource.webauthn.id
+  path_part   = "credentials"
+}
+
+resource "aws_api_gateway_resource" "webauthn_credential_id" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_resource.webauthn_credentials.id
+  path_part   = "{id}"
+}
+
 # API Methods - POST/GET/DELETE
 resource "aws_api_gateway_method" "analyze_meal_post" {
   rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
@@ -809,6 +929,54 @@ resource "aws_api_gateway_method" "meal_image_url_get" {
   rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
   resource_id   = aws_api_gateway_resource.meal_image_url.id
   http_method   = "GET"
+  authorization = "NONE"
+
+  request_parameters = {
+    "method.request.path.id" = true
+  }
+}
+
+# WebAuthn (passkey) methods. Auth is handled inside the Lambda: register/*
+# and credentials require a JWT; login/* are public (they ARE the login).
+resource "aws_api_gateway_method" "webauthn_register_begin_post" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.webauthn_register_begin.id
+  http_method   = "POST"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_method" "webauthn_register_finish_post" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.webauthn_register_finish.id
+  http_method   = "POST"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_method" "webauthn_login_begin_post" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.webauthn_login_begin.id
+  http_method   = "POST"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_method" "webauthn_login_finish_post" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.webauthn_login_finish.id
+  http_method   = "POST"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_method" "webauthn_credentials_get" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.webauthn_credentials.id
+  http_method   = "GET"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_method" "webauthn_credential_delete" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.webauthn_credential_id.id
+  http_method   = "DELETE"
   authorization = "NONE"
 
   request_parameters = {
@@ -932,6 +1100,60 @@ resource "aws_api_gateway_integration" "meal_image_url_integration" {
   rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
   resource_id             = aws_api_gateway_resource.meal_image_url.id
   http_method             = aws_api_gateway_method.meal_image_url_get.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "webauthn_register_begin_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.webauthn_register_begin.id
+  http_method             = aws_api_gateway_method.webauthn_register_begin_post.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "webauthn_register_finish_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.webauthn_register_finish.id
+  http_method             = aws_api_gateway_method.webauthn_register_finish_post.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "webauthn_login_begin_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.webauthn_login_begin.id
+  http_method             = aws_api_gateway_method.webauthn_login_begin_post.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "webauthn_login_finish_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.webauthn_login_finish.id
+  http_method             = aws_api_gateway_method.webauthn_login_finish_post.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "webauthn_credentials_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.webauthn_credentials.id
+  http_method             = aws_api_gateway_method.webauthn_credentials_get.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "webauthn_credential_delete_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.webauthn_credential_id.id
+  http_method             = aws_api_gateway_method.webauthn_credential_delete.http_method
   integration_http_method = "POST"
   type                    = "AWS_PROXY"
   uri                     = aws_lambda_function.bedrock_processor.invoke_arn
@@ -1118,6 +1340,66 @@ resource "aws_api_gateway_method_response" "meal_image_url_get_response" {
   }
 }
 
+resource "aws_api_gateway_method_response" "webauthn_register_begin_post_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.webauthn_register_begin.id
+  http_method = aws_api_gateway_method.webauthn_register_begin_post.http_method
+  status_code = "200"
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = true
+  }
+}
+
+resource "aws_api_gateway_method_response" "webauthn_register_finish_post_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.webauthn_register_finish.id
+  http_method = aws_api_gateway_method.webauthn_register_finish_post.http_method
+  status_code = "200"
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = true
+  }
+}
+
+resource "aws_api_gateway_method_response" "webauthn_login_begin_post_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.webauthn_login_begin.id
+  http_method = aws_api_gateway_method.webauthn_login_begin_post.http_method
+  status_code = "200"
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = true
+  }
+}
+
+resource "aws_api_gateway_method_response" "webauthn_login_finish_post_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.webauthn_login_finish.id
+  http_method = aws_api_gateway_method.webauthn_login_finish_post.http_method
+  status_code = "200"
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = true
+  }
+}
+
+resource "aws_api_gateway_method_response" "webauthn_credentials_get_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.webauthn_credentials.id
+  http_method = aws_api_gateway_method.webauthn_credentials_get.http_method
+  status_code = "200"
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = true
+  }
+}
+
+resource "aws_api_gateway_method_response" "webauthn_credential_delete_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.webauthn_credential_id.id
+  http_method = aws_api_gateway_method.webauthn_credential_delete.http_method
+  status_code = "200"
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = true
+  }
+}
+
 # Integration responses for actual methods
 resource "aws_api_gateway_integration_response" "analyze_meal_post_integration_response" {
   rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
@@ -1251,6 +1533,72 @@ resource "aws_api_gateway_integration_response" "meal_image_url_get_integration_
   depends_on = [aws_api_gateway_integration.meal_image_url_integration]
 }
 
+resource "aws_api_gateway_integration_response" "webauthn_register_begin_post_integration_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.webauthn_register_begin.id
+  http_method = aws_api_gateway_method.webauthn_register_begin_post.http_method
+  status_code = aws_api_gateway_method_response.webauthn_register_begin_post_response.status_code
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = "'*'"
+  }
+  depends_on = [aws_api_gateway_integration.webauthn_register_begin_integration]
+}
+
+resource "aws_api_gateway_integration_response" "webauthn_register_finish_post_integration_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.webauthn_register_finish.id
+  http_method = aws_api_gateway_method.webauthn_register_finish_post.http_method
+  status_code = aws_api_gateway_method_response.webauthn_register_finish_post_response.status_code
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = "'*'"
+  }
+  depends_on = [aws_api_gateway_integration.webauthn_register_finish_integration]
+}
+
+resource "aws_api_gateway_integration_response" "webauthn_login_begin_post_integration_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.webauthn_login_begin.id
+  http_method = aws_api_gateway_method.webauthn_login_begin_post.http_method
+  status_code = aws_api_gateway_method_response.webauthn_login_begin_post_response.status_code
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = "'*'"
+  }
+  depends_on = [aws_api_gateway_integration.webauthn_login_begin_integration]
+}
+
+resource "aws_api_gateway_integration_response" "webauthn_login_finish_post_integration_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.webauthn_login_finish.id
+  http_method = aws_api_gateway_method.webauthn_login_finish_post.http_method
+  status_code = aws_api_gateway_method_response.webauthn_login_finish_post_response.status_code
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = "'*'"
+  }
+  depends_on = [aws_api_gateway_integration.webauthn_login_finish_integration]
+}
+
+resource "aws_api_gateway_integration_response" "webauthn_credentials_get_integration_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.webauthn_credentials.id
+  http_method = aws_api_gateway_method.webauthn_credentials_get.http_method
+  status_code = aws_api_gateway_method_response.webauthn_credentials_get_response.status_code
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = "'*'"
+  }
+  depends_on = [aws_api_gateway_integration.webauthn_credentials_integration]
+}
+
+resource "aws_api_gateway_integration_response" "webauthn_credential_delete_integration_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.webauthn_credential_id.id
+  http_method = aws_api_gateway_method.webauthn_credential_delete.http_method
+  status_code = aws_api_gateway_method_response.webauthn_credential_delete_response.status_code
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = "'*'"
+  }
+  depends_on = [aws_api_gateway_integration.webauthn_credential_delete_integration]
+}
+
 # API Deployment and Stage
 resource "aws_api_gateway_deployment" "nutrits_deployment" {
   depends_on = [
@@ -1268,6 +1616,12 @@ resource "aws_api_gateway_deployment" "nutrits_deployment" {
     aws_api_gateway_integration.uploads_meal_image_integration,
     aws_api_gateway_integration.describe_meal_image_integration,
     aws_api_gateway_integration.meal_image_url_integration,
+    aws_api_gateway_integration.webauthn_register_begin_integration,
+    aws_api_gateway_integration.webauthn_register_finish_integration,
+    aws_api_gateway_integration.webauthn_login_begin_integration,
+    aws_api_gateway_integration.webauthn_login_finish_integration,
+    aws_api_gateway_integration.webauthn_credentials_integration,
+    aws_api_gateway_integration.webauthn_credential_delete_integration,
     # CORS OPTIONS integrations (consolidated)
     aws_api_gateway_integration.cors_options_integration,
   ]
@@ -1292,6 +1646,15 @@ resource "aws_api_gateway_deployment" "nutrits_deployment" {
       aws_api_gateway_resource.describe_meal_image.id,
       aws_api_gateway_resource.meal_id.id,
       aws_api_gateway_resource.meal_image_url.id,
+      aws_api_gateway_resource.webauthn.id,
+      aws_api_gateway_resource.webauthn_register.id,
+      aws_api_gateway_resource.webauthn_register_begin.id,
+      aws_api_gateway_resource.webauthn_register_finish.id,
+      aws_api_gateway_resource.webauthn_login.id,
+      aws_api_gateway_resource.webauthn_login_begin.id,
+      aws_api_gateway_resource.webauthn_login_finish.id,
+      aws_api_gateway_resource.webauthn_credentials.id,
+      aws_api_gateway_resource.webauthn_credential_id.id,
       # Main API methods
       aws_api_gateway_method.analyze_meal_post.id,
       aws_api_gateway_method.meals_get.id,
@@ -1306,6 +1669,12 @@ resource "aws_api_gateway_deployment" "nutrits_deployment" {
       aws_api_gateway_method.uploads_meal_image_post.id,
       aws_api_gateway_method.describe_meal_image_post.id,
       aws_api_gateway_method.meal_image_url_get.id,
+      aws_api_gateway_method.webauthn_register_begin_post.id,
+      aws_api_gateway_method.webauthn_register_finish_post.id,
+      aws_api_gateway_method.webauthn_login_begin_post.id,
+      aws_api_gateway_method.webauthn_login_finish_post.id,
+      aws_api_gateway_method.webauthn_credentials_get.id,
+      aws_api_gateway_method.webauthn_credential_delete.id,
       # CORS OPTIONS methods (consolidated - use values to get all IDs)
       [for k, v in aws_api_gateway_method.cors_options : v.id],
       # CORS OPTIONS integration responses
@@ -1386,6 +1755,36 @@ resource "aws_api_gateway_method_settings" "register" {
   settings {
     throttling_burst_limit = 10
     throttling_rate_limit  = 5
+    logging_level          = "INFO"
+    metrics_enabled        = true
+  }
+}
+
+# /webauthn/login/* are PUBLIC (unauthenticated) and each begin call writes a
+# session item to the webauthn-sessions DynamoDB table, so an unthrottled
+# flood would translate directly into DynamoDB writes. Throttle them like
+# /login (the stage-wide */* default of 50 rps still applies elsewhere).
+resource "aws_api_gateway_method_settings" "webauthn_login_begin" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  stage_name  = aws_api_gateway_stage.main.stage_name
+  method_path = "webauthn/login/begin/POST"
+
+  settings {
+    throttling_burst_limit = 20
+    throttling_rate_limit  = 10
+    logging_level          = "INFO"
+    metrics_enabled        = true
+  }
+}
+
+resource "aws_api_gateway_method_settings" "webauthn_login_finish" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  stage_name  = aws_api_gateway_stage.main.stage_name
+  method_path = "webauthn/login/finish/POST"
+
+  settings {
+    throttling_burst_limit = 20
+    throttling_rate_limit  = 10
     logging_level          = "INFO"
     metrics_enabled        = true
   }
