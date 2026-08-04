@@ -36,6 +36,12 @@ deploy-nutrits env:
       exit 1
     fi
     cd "{{ repo_root }}/tf/nutrits/{{ env }}"
+    if [[ "{{ env }}" == "prod" ]]; then
+      export TF_VAR_domain_name="nutrits.composition9.com"
+    else
+      export TF_VAR_domain_name="staging.nutrits.composition9.com"
+    fi
+    export TF_VAR_cors_allowed_origin="https://${TF_VAR_domain_name}"
     export TF_VAR_jwt_secret=$(pass show "nutrits/{{ env }}/jwt-secret")
     export TF_VAR_invite_code=$(pass show "nutrits/{{ env }}/invite-code")
     export TF_VAR_usda_api_key=$(pass show "api.data.gov/api-key")
