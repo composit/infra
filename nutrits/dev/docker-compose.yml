@@ -111,6 +111,11 @@ services:
       WEBAUTHN_RP_ID: localhost
       WEBAUTHN_RP_ORIGINS: http://localhost:5173
       WEBAUTHN_RP_DISPLAY_NAME: Nutrits
+      # MCP OAuth issuer, hard-required by validateConfig in both modes. The
+      # local server has no stage prefix. OAUTH_CODES_TABLE is unset for the
+      # same reason as WEBAUTHN_SESSIONS_TABLE, so the OAuth code exchange is
+      # not testable locally.
+      OAUTH_ISSUER: http://localhost:8080
     depends_on:
       postgres:
         condition: service_healthy

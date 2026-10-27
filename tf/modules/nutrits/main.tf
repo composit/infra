@@ -77,6 +77,10 @@ locals {
       resource_id = aws_api_gateway_resource.webauthn_credential_id.id
       methods     = "DELETE,OPTIONS,PATCH"
     }
+    days_incomplete = {
+      resource_id = aws_api_gateway_resource.days_incomplete.id
+      methods     = "GET,OPTIONS,PUT"
+    }
   }
 
   # Map of actual API methods (non-OPTIONS) for method/integration responses
@@ -210,6 +214,30 @@ resource "aws_dynamodb_table" "webauthn_sessions" {
 
   tags = {
     Name        = "${var.project_name}-${var.environment}-webauthn-sessions"
+    Environment = var.environment
+    Project     = var.project_name
+  }
+}
+
+# Single-use OAuth authorization codes (MCP OAuth 2.1 server). Keyed by
+# `code_hash`; TTL written by the Lambda on `expires_at`.
+resource "aws_dynamodb_table" "oauth_codes" {
+  name         = "${var.project_name}-${var.environment}-oauth-codes"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "code_hash"
+
+  attribute {
+    name = "code_hash"
+    type = "S"
+  }
+
+  ttl {
+    attribute_name = "expires_at"
+    enabled        = true
+  }
+
+  tags = {
+    Name        = "${var.project_name}-${var.environment}-oauth-codes"
     Environment = var.environment
     Project     = var.project_name
   }
@@ -421,6 +449,14 @@ resource "aws_iam_role_policy" "lambda_dynamodb_policy" {
           "dynamodb:GetItem"
         ]
         Resource = aws_dynamodb_table.webauthn_sessions.arn
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "dynamodb:PutItem",
+          "dynamodb:DeleteItem"
+        ]
+        Resource = aws_dynamodb_table.oauth_codes.arn
       }
     ]
   })
@@ -568,6 +604,12 @@ resource "aws_lambda_function" "bedrock_processor" {
       WEBAUTHN_RP_ORIGINS      = "https://${var.app_domain}"
       WEBAUTHN_RP_DISPLAY_NAME = "Nutrits"
       WEBAUTHN_SESSIONS_TABLE  = aws_dynamodb_table.webauthn_sessions.name
+      # MCP OAuth 2.1 server. The issuer is the stage base URL; validateConfig
+      # hard-requires it at startup. Built from the rest API id rather than
+      # aws_api_gateway_stage.main.invoke_url, which would be a dependency cycle
+      # (stage -> deployment -> integrations -> this function).
+      OAUTH_ISSUER      = "https://${aws_api_gateway_rest_api.nutrits_api.id}.execute-api.${var.aws_region}.amazonaws.com/${var.environment}"
+      OAUTH_CODES_TABLE = aws_dynamodb_table.oauth_codes.name
       },
       # Phase F cutover: when enable_nutrition_mcp is true, the bedrock_processor
       # selects the new multi-provider action group instead of legacy USDA MCP.
@@ -836,6 +878,68 @@ resource "aws_api_gateway_resource" "webauthn_credential_id" {
   path_part   = "{id}"
 }
 
+# /days/incomplete: per-user calendar days marked as not fully logged.
+resource "aws_api_gateway_resource" "days" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_rest_api.nutrits_api.root_resource_id
+  path_part   = "days"
+}
+
+resource "aws_api_gateway_resource" "days_incomplete" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_resource.days.id
+  path_part   = "incomplete"
+}
+
+# MCP OAuth 2.1 authorization server + protected MCP resource. These are
+# called server-to-server by MCP clients (e.g. claude.ai), not by the SPA, so
+# they have no CORS OPTIONS entries.
+#
+# /.well-known/{proxy+} covers both metadata documents and their
+# stage-suffixed RFC 8414 variants (/.well-known/oauth-authorization-server/prod);
+# the Lambda router matches the exact paths.
+resource "aws_api_gateway_resource" "well_known" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_rest_api.nutrits_api.root_resource_id
+  path_part   = ".well-known"
+}
+
+resource "aws_api_gateway_resource" "well_known_proxy" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_resource.well_known.id
+  path_part   = "{proxy+}"
+}
+
+resource "aws_api_gateway_resource" "oauth" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_rest_api.nutrits_api.root_resource_id
+  path_part   = "oauth"
+}
+
+resource "aws_api_gateway_resource" "oauth_register" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_resource.oauth.id
+  path_part   = "register"
+}
+
+resource "aws_api_gateway_resource" "oauth_authorize" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_resource.oauth.id
+  path_part   = "authorize"
+}
+
+resource "aws_api_gateway_resource" "oauth_token" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_resource.oauth.id
+  path_part   = "token"
+}
+
+resource "aws_api_gateway_resource" "mcp" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  parent_id   = aws_api_gateway_rest_api.nutrits_api.root_resource_id
+  path_part   = "mcp"
+}
+
 # API Methods - POST/GET/DELETE
 resource "aws_api_gateway_method" "analyze_meal_post" {
   rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
@@ -993,6 +1097,70 @@ resource "aws_api_gateway_method" "webauthn_credential_patch" {
   request_parameters = {
     "method.request.path.id" = true
   }
+}
+
+resource "aws_api_gateway_method" "days_incomplete_get" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.days_incomplete.id
+  http_method   = "GET"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_method" "days_incomplete_put" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.days_incomplete.id
+  http_method   = "PUT"
+  authorization = "NONE"
+}
+
+# OAuth/MCP methods. Auth is handled inside the Lambda: discovery, register,
+# authorize and token are public by design; /mcp requires an OAuth bearer.
+resource "aws_api_gateway_method" "well_known_get" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.well_known_proxy.id
+  http_method   = "GET"
+  authorization = "NONE"
+
+  request_parameters = {
+    "method.request.path.proxy" = true
+  }
+}
+
+resource "aws_api_gateway_method" "oauth_register_post" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.oauth_register.id
+  http_method   = "POST"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_method" "oauth_authorize_get" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.oauth_authorize.id
+  http_method   = "GET"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_method" "oauth_authorize_post" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.oauth_authorize.id
+  http_method   = "POST"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_method" "oauth_token_post" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.oauth_token.id
+  http_method   = "POST"
+  authorization = "NONE"
+}
+
+# ANY: the MCP streamable-HTTP transport uses POST, GET and DELETE, and the
+# SDK handler dispatches on method itself.
+resource "aws_api_gateway_method" "mcp_any" {
+  rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id   = aws_api_gateway_resource.mcp.id
+  http_method   = "ANY"
+  authorization = "NONE"
 }
 
 # API Integrations
@@ -1174,6 +1342,78 @@ resource "aws_api_gateway_integration" "webauthn_credential_patch_integration" {
   rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
   resource_id             = aws_api_gateway_resource.webauthn_credential_id.id
   http_method             = aws_api_gateway_method.webauthn_credential_patch.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "days_incomplete_get_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.days_incomplete.id
+  http_method             = aws_api_gateway_method.days_incomplete_get.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "days_incomplete_put_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.days_incomplete.id
+  http_method             = aws_api_gateway_method.days_incomplete_put.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "well_known_get_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.well_known_proxy.id
+  http_method             = aws_api_gateway_method.well_known_get.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "oauth_register_post_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.oauth_register.id
+  http_method             = aws_api_gateway_method.oauth_register_post.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "oauth_authorize_get_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.oauth_authorize.id
+  http_method             = aws_api_gateway_method.oauth_authorize_get.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "oauth_authorize_post_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.oauth_authorize.id
+  http_method             = aws_api_gateway_method.oauth_authorize_post.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "oauth_token_post_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.oauth_token.id
+  http_method             = aws_api_gateway_method.oauth_token_post.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.bedrock_processor.invoke_arn
+}
+
+resource "aws_api_gateway_integration" "mcp_any_integration" {
+  rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id             = aws_api_gateway_resource.mcp.id
+  http_method             = aws_api_gateway_method.mcp_any.http_method
   integration_http_method = "POST"
   type                    = "AWS_PROXY"
   uri                     = aws_lambda_function.bedrock_processor.invoke_arn
@@ -1430,6 +1670,26 @@ resource "aws_api_gateway_method_response" "webauthn_credential_patch_response" 
   }
 }
 
+resource "aws_api_gateway_method_response" "days_incomplete_get_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.days_incomplete.id
+  http_method = aws_api_gateway_method.days_incomplete_get.http_method
+  status_code = "200"
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = true
+  }
+}
+
+resource "aws_api_gateway_method_response" "days_incomplete_put_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.days_incomplete.id
+  http_method = aws_api_gateway_method.days_incomplete_put.http_method
+  status_code = "200"
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = true
+  }
+}
+
 # Integration responses for actual methods
 resource "aws_api_gateway_integration_response" "analyze_meal_post_integration_response" {
   rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
@@ -1640,6 +1900,28 @@ resource "aws_api_gateway_integration_response" "webauthn_credential_patch_integ
   depends_on = [aws_api_gateway_integration.webauthn_credential_patch_integration]
 }
 
+resource "aws_api_gateway_integration_response" "days_incomplete_get_integration_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.days_incomplete.id
+  http_method = aws_api_gateway_method.days_incomplete_get.http_method
+  status_code = aws_api_gateway_method_response.days_incomplete_get_response.status_code
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = "'*'"
+  }
+  depends_on = [aws_api_gateway_integration.days_incomplete_get_integration]
+}
+
+resource "aws_api_gateway_integration_response" "days_incomplete_put_integration_response" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  resource_id = aws_api_gateway_resource.days_incomplete.id
+  http_method = aws_api_gateway_method.days_incomplete_put.http_method
+  status_code = aws_api_gateway_method_response.days_incomplete_put_response.status_code
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin" = "'*'"
+  }
+  depends_on = [aws_api_gateway_integration.days_incomplete_put_integration]
+}
+
 # API Deployment and Stage
 resource "aws_api_gateway_deployment" "nutrits_deployment" {
   depends_on = [
@@ -1664,6 +1946,14 @@ resource "aws_api_gateway_deployment" "nutrits_deployment" {
     aws_api_gateway_integration.webauthn_credentials_integration,
     aws_api_gateway_integration.webauthn_credential_delete_integration,
     aws_api_gateway_integration.webauthn_credential_patch_integration,
+    aws_api_gateway_integration.days_incomplete_get_integration,
+    aws_api_gateway_integration.days_incomplete_put_integration,
+    aws_api_gateway_integration.well_known_get_integration,
+    aws_api_gateway_integration.oauth_register_post_integration,
+    aws_api_gateway_integration.oauth_authorize_get_integration,
+    aws_api_gateway_integration.oauth_authorize_post_integration,
+    aws_api_gateway_integration.oauth_token_post_integration,
+    aws_api_gateway_integration.mcp_any_integration,
     # CORS OPTIONS integrations (consolidated)
     aws_api_gateway_integration.cors_options_integration,
   ]
@@ -1697,6 +1987,15 @@ resource "aws_api_gateway_deployment" "nutrits_deployment" {
       aws_api_gateway_resource.webauthn_login_finish.id,
       aws_api_gateway_resource.webauthn_credentials.id,
       aws_api_gateway_resource.webauthn_credential_id.id,
+      aws_api_gateway_resource.days.id,
+      aws_api_gateway_resource.days_incomplete.id,
+      aws_api_gateway_resource.well_known.id,
+      aws_api_gateway_resource.well_known_proxy.id,
+      aws_api_gateway_resource.oauth.id,
+      aws_api_gateway_resource.oauth_register.id,
+      aws_api_gateway_resource.oauth_authorize.id,
+      aws_api_gateway_resource.oauth_token.id,
+      aws_api_gateway_resource.mcp.id,
       # Main API methods
       aws_api_gateway_method.analyze_meal_post.id,
       aws_api_gateway_method.meals_get.id,
@@ -1718,6 +2017,14 @@ resource "aws_api_gateway_deployment" "nutrits_deployment" {
       aws_api_gateway_method.webauthn_credentials_get.id,
       aws_api_gateway_method.webauthn_credential_delete.id,
       aws_api_gateway_method.webauthn_credential_patch.id,
+      aws_api_gateway_method.days_incomplete_get.id,
+      aws_api_gateway_method.days_incomplete_put.id,
+      aws_api_gateway_method.well_known_get.id,
+      aws_api_gateway_method.oauth_register_post.id,
+      aws_api_gateway_method.oauth_authorize_get.id,
+      aws_api_gateway_method.oauth_authorize_post.id,
+      aws_api_gateway_method.oauth_token_post.id,
+      aws_api_gateway_method.mcp_any.id,
       # CORS OPTIONS methods (consolidated - use values to get all IDs)
       [for k, v in aws_api_gateway_method.cors_options : v.id],
       # CORS OPTIONS integration responses
@@ -1824,6 +2131,47 @@ resource "aws_api_gateway_method_settings" "webauthn_login_finish" {
   rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
   stage_name  = aws_api_gateway_stage.main.stage_name
   method_path = "webauthn/login/finish/POST"
+
+  settings {
+    throttling_burst_limit = 20
+    throttling_rate_limit  = 10
+    logging_level          = "INFO"
+    metrics_enabled        = true
+  }
+}
+
+# Public OAuth endpoints: register writes a client row, authorize POST checks
+# a password, token writes grants. Throttle like /register and /login.
+resource "aws_api_gateway_method_settings" "oauth_register" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  stage_name  = aws_api_gateway_stage.main.stage_name
+  method_path = "oauth/register/POST"
+
+  settings {
+    throttling_burst_limit = 10
+    throttling_rate_limit  = 5
+    logging_level          = "INFO"
+    metrics_enabled        = true
+  }
+}
+
+resource "aws_api_gateway_method_settings" "oauth_authorize" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  stage_name  = aws_api_gateway_stage.main.stage_name
+  method_path = "oauth/authorize/POST"
+
+  settings {
+    throttling_burst_limit = 20
+    throttling_rate_limit  = 10
+    logging_level          = "INFO"
+    metrics_enabled        = true
+  }
+}
+
+resource "aws_api_gateway_method_settings" "oauth_token" {
+  rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
+  stage_name  = aws_api_gateway_stage.main.stage_name
+  method_path = "oauth/token/POST"
 
   settings {
     throttling_burst_limit = 20
