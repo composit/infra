@@ -77,8 +77,8 @@ locals {
       resource_id = aws_api_gateway_resource.webauthn_credential_id.id
       methods     = "DELETE,OPTIONS,PATCH"
     }
-    days_incomplete = {
-      resource_id = aws_api_gateway_resource.days_incomplete.id
+    days_complete = {
+      resource_id = aws_api_gateway_resource.days_complete.id
       methods     = "GET,OPTIONS,PUT"
     }
   }
@@ -878,17 +878,17 @@ resource "aws_api_gateway_resource" "webauthn_credential_id" {
   path_part   = "{id}"
 }
 
-# /days/incomplete: per-user calendar days marked as not fully logged.
+# /days/complete: per-user calendar days marked as fully logged.
 resource "aws_api_gateway_resource" "days" {
   rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
   parent_id   = aws_api_gateway_rest_api.nutrits_api.root_resource_id
   path_part   = "days"
 }
 
-resource "aws_api_gateway_resource" "days_incomplete" {
+resource "aws_api_gateway_resource" "days_complete" {
   rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
   parent_id   = aws_api_gateway_resource.days.id
-  path_part   = "incomplete"
+  path_part   = "complete"
 }
 
 # MCP OAuth 2.1 authorization server + protected MCP resource. These are
@@ -1099,16 +1099,16 @@ resource "aws_api_gateway_method" "webauthn_credential_patch" {
   }
 }
 
-resource "aws_api_gateway_method" "days_incomplete_get" {
+resource "aws_api_gateway_method" "days_complete_get" {
   rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
-  resource_id   = aws_api_gateway_resource.days_incomplete.id
+  resource_id   = aws_api_gateway_resource.days_complete.id
   http_method   = "GET"
   authorization = "NONE"
 }
 
-resource "aws_api_gateway_method" "days_incomplete_put" {
+resource "aws_api_gateway_method" "days_complete_put" {
   rest_api_id   = aws_api_gateway_rest_api.nutrits_api.id
-  resource_id   = aws_api_gateway_resource.days_incomplete.id
+  resource_id   = aws_api_gateway_resource.days_complete.id
   http_method   = "PUT"
   authorization = "NONE"
 }
@@ -1347,19 +1347,19 @@ resource "aws_api_gateway_integration" "webauthn_credential_patch_integration" {
   uri                     = aws_lambda_function.bedrock_processor.invoke_arn
 }
 
-resource "aws_api_gateway_integration" "days_incomplete_get_integration" {
+resource "aws_api_gateway_integration" "days_complete_get_integration" {
   rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
-  resource_id             = aws_api_gateway_resource.days_incomplete.id
-  http_method             = aws_api_gateway_method.days_incomplete_get.http_method
+  resource_id             = aws_api_gateway_resource.days_complete.id
+  http_method             = aws_api_gateway_method.days_complete_get.http_method
   integration_http_method = "POST"
   type                    = "AWS_PROXY"
   uri                     = aws_lambda_function.bedrock_processor.invoke_arn
 }
 
-resource "aws_api_gateway_integration" "days_incomplete_put_integration" {
+resource "aws_api_gateway_integration" "days_complete_put_integration" {
   rest_api_id             = aws_api_gateway_rest_api.nutrits_api.id
-  resource_id             = aws_api_gateway_resource.days_incomplete.id
-  http_method             = aws_api_gateway_method.days_incomplete_put.http_method
+  resource_id             = aws_api_gateway_resource.days_complete.id
+  http_method             = aws_api_gateway_method.days_complete_put.http_method
   integration_http_method = "POST"
   type                    = "AWS_PROXY"
   uri                     = aws_lambda_function.bedrock_processor.invoke_arn
@@ -1670,20 +1670,20 @@ resource "aws_api_gateway_method_response" "webauthn_credential_patch_response" 
   }
 }
 
-resource "aws_api_gateway_method_response" "days_incomplete_get_response" {
+resource "aws_api_gateway_method_response" "days_complete_get_response" {
   rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
-  resource_id = aws_api_gateway_resource.days_incomplete.id
-  http_method = aws_api_gateway_method.days_incomplete_get.http_method
+  resource_id = aws_api_gateway_resource.days_complete.id
+  http_method = aws_api_gateway_method.days_complete_get.http_method
   status_code = "200"
   response_parameters = {
     "method.response.header.Access-Control-Allow-Origin" = true
   }
 }
 
-resource "aws_api_gateway_method_response" "days_incomplete_put_response" {
+resource "aws_api_gateway_method_response" "days_complete_put_response" {
   rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
-  resource_id = aws_api_gateway_resource.days_incomplete.id
-  http_method = aws_api_gateway_method.days_incomplete_put.http_method
+  resource_id = aws_api_gateway_resource.days_complete.id
+  http_method = aws_api_gateway_method.days_complete_put.http_method
   status_code = "200"
   response_parameters = {
     "method.response.header.Access-Control-Allow-Origin" = true
@@ -1900,26 +1900,26 @@ resource "aws_api_gateway_integration_response" "webauthn_credential_patch_integ
   depends_on = [aws_api_gateway_integration.webauthn_credential_patch_integration]
 }
 
-resource "aws_api_gateway_integration_response" "days_incomplete_get_integration_response" {
+resource "aws_api_gateway_integration_response" "days_complete_get_integration_response" {
   rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
-  resource_id = aws_api_gateway_resource.days_incomplete.id
-  http_method = aws_api_gateway_method.days_incomplete_get.http_method
-  status_code = aws_api_gateway_method_response.days_incomplete_get_response.status_code
+  resource_id = aws_api_gateway_resource.days_complete.id
+  http_method = aws_api_gateway_method.days_complete_get.http_method
+  status_code = aws_api_gateway_method_response.days_complete_get_response.status_code
   response_parameters = {
     "method.response.header.Access-Control-Allow-Origin" = "'*'"
   }
-  depends_on = [aws_api_gateway_integration.days_incomplete_get_integration]
+  depends_on = [aws_api_gateway_integration.days_complete_get_integration]
 }
 
-resource "aws_api_gateway_integration_response" "days_incomplete_put_integration_response" {
+resource "aws_api_gateway_integration_response" "days_complete_put_integration_response" {
   rest_api_id = aws_api_gateway_rest_api.nutrits_api.id
-  resource_id = aws_api_gateway_resource.days_incomplete.id
-  http_method = aws_api_gateway_method.days_incomplete_put.http_method
-  status_code = aws_api_gateway_method_response.days_incomplete_put_response.status_code
+  resource_id = aws_api_gateway_resource.days_complete.id
+  http_method = aws_api_gateway_method.days_complete_put.http_method
+  status_code = aws_api_gateway_method_response.days_complete_put_response.status_code
   response_parameters = {
     "method.response.header.Access-Control-Allow-Origin" = "'*'"
   }
-  depends_on = [aws_api_gateway_integration.days_incomplete_put_integration]
+  depends_on = [aws_api_gateway_integration.days_complete_put_integration]
 }
 
 # API Deployment and Stage
@@ -1946,8 +1946,8 @@ resource "aws_api_gateway_deployment" "nutrits_deployment" {
     aws_api_gateway_integration.webauthn_credentials_integration,
     aws_api_gateway_integration.webauthn_credential_delete_integration,
     aws_api_gateway_integration.webauthn_credential_patch_integration,
-    aws_api_gateway_integration.days_incomplete_get_integration,
-    aws_api_gateway_integration.days_incomplete_put_integration,
+    aws_api_gateway_integration.days_complete_get_integration,
+    aws_api_gateway_integration.days_complete_put_integration,
     aws_api_gateway_integration.well_known_get_integration,
     aws_api_gateway_integration.oauth_register_post_integration,
     aws_api_gateway_integration.oauth_authorize_get_integration,
@@ -1988,7 +1988,7 @@ resource "aws_api_gateway_deployment" "nutrits_deployment" {
       aws_api_gateway_resource.webauthn_credentials.id,
       aws_api_gateway_resource.webauthn_credential_id.id,
       aws_api_gateway_resource.days.id,
-      aws_api_gateway_resource.days_incomplete.id,
+      aws_api_gateway_resource.days_complete.id,
       aws_api_gateway_resource.well_known.id,
       aws_api_gateway_resource.well_known_proxy.id,
       aws_api_gateway_resource.oauth.id,
@@ -2017,8 +2017,8 @@ resource "aws_api_gateway_deployment" "nutrits_deployment" {
       aws_api_gateway_method.webauthn_credentials_get.id,
       aws_api_gateway_method.webauthn_credential_delete.id,
       aws_api_gateway_method.webauthn_credential_patch.id,
-      aws_api_gateway_method.days_incomplete_get.id,
-      aws_api_gateway_method.days_incomplete_put.id,
+      aws_api_gateway_method.days_complete_get.id,
+      aws_api_gateway_method.days_complete_put.id,
       aws_api_gateway_method.well_known_get.id,
       aws_api_gateway_method.oauth_register_post.id,
       aws_api_gateway_method.oauth_authorize_get.id,
