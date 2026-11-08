@@ -15,11 +15,11 @@ deploy-shared:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{ repo_root }}/tf/shared"
-    export TF_VAR_db_password=$(pass show "nutrits/nutritsdb/dbadmin/password")
-    export TF_VAR_tailscale_auth_key=$(pass show "nutrits/tailscale-auth-key")
-    export TF_VAR_grafana_loki_url=$(pass show "grafana/nutrits/loki/url")
-    export TF_VAR_grafana_loki_username=$(pass show "grafana/nutrits/loki/username")
-    export TF_VAR_grafana_loki_api_key=$(pass show "grafana/nutrits/loki/api-key")
+    export TF_VAR_db_password=$(secret-tool lookup service infra user matt item dbadmin-password)
+    export TF_VAR_tailscale_auth_key=$(secret-tool lookup service infra user matt item tailscale-auth-key)
+    export TF_VAR_grafana_loki_url=$(secret-tool lookup service infra user matt item loki-url)
+    export TF_VAR_grafana_loki_username=$(secret-tool lookup service infra user matt item loki-username)
+    export TF_VAR_grafana_loki_api_key=$(secret-tool lookup service infra user matt item loki-api-key)
     export TF_VAR_admin_email="botpile@slowmo.to"
     export TF_VAR_admin_family_name="Pile"
     export TF_VAR_admin_given_name="Bot"
@@ -42,14 +42,14 @@ deploy-nutrits env:
       export TF_VAR_domain_name="staging.nutrits.composition9.com"
     fi
     export TF_VAR_cors_allowed_origin="https://${TF_VAR_domain_name}"
-    export TF_VAR_jwt_secret=$(pass show "nutrits/{{ env }}/jwt-secret")
-    export TF_VAR_invite_code=$(pass show "nutrits/{{ env }}/invite-code")
-    export TF_VAR_usda_api_key=$(pass show "api.data.gov/api-key")
-    export TF_VAR_fatsecret_client_id=$(pass show "nutrits/fatsecret/client_id")
-    export TF_VAR_fatsecret_client_secret=$(pass show "nutrits/fatsecret/client_secret")
-    export TF_VAR_grafana_loki_url=$(pass show "grafana/nutrits/loki/url")
-    export TF_VAR_grafana_loki_username=$(pass show "grafana/nutrits/loki/username")
-    export TF_VAR_grafana_loki_api_key=$(pass show "grafana/nutrits/loki/api-key")
+    export TF_VAR_jwt_secret=$(secret-tool lookup service infra user matt item "{{ env }}-jwt-secret")
+    export TF_VAR_invite_code=$(secret-tool lookup service infra user matt item "{{ env }}-invite-code")
+    export TF_VAR_usda_api_key=$(secret-tool lookup service infra user matt item usda-api-key)
+    export TF_VAR_fatsecret_client_id=$(secret-tool lookup service infra user matt item fatsecret-client-id)
+    export TF_VAR_fatsecret_client_secret=$(secret-tool lookup service infra user matt item fatsecret-client-secret)
+    export TF_VAR_grafana_loki_url=$(secret-tool lookup service infra user matt item loki-url)
+    export TF_VAR_grafana_loki_username=$(secret-tool lookup service infra user matt item loki-username)
+    export TF_VAR_grafana_loki_api_key=$(secret-tool lookup service infra user matt item loki-api-key)
     terraform apply
 
 # ---------- Deploy: slowmonster ----------
@@ -114,3 +114,18 @@ connect-nutritsdb action="start":
 # One-time host setup for slowmonster (prod, staging, or all)
 setup-host-for-slowmonster target:
     {{ repo_root }}/scripts/setup-host-for-slowmonster {{ target }}
+
+# Load the secrets from the main KeePassXC db into the secret-store
+load-secrets:
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits/nutritsdb' --attributes 'Password')" \ | secret-tool store --label='nutrits/nutritsdb - dbadmin password' service infra user matt item dbadmin-password
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - TailScale auth key' --attributes 'Password')" \ | secret-tool store --label='nutrits - TailScale auth key' service infra user matt item tailscale-auth-key
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'grafana - nutrits - loki' --attributes 'Grafana URL')" \ | secret-tool store --label='grafana - nutrits - loki - Grafana URL' service infra user matt item loki-url
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'grafana - nutrits - loki' --attributes 'Username')" \ | secret-tool store --label='grafana - nutrits - loki - Username' service infra user matt item loki-username
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'grafana - nutrits - loki' --attributes 'API key')" \ | secret-tool store --label='grafana - nutrits - loki - API key' service infra user matt item loki-api-key
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - prod' --attributes 'JWT secret')" \ | secret-tool store --label='nutrits - prod - JWT secret' service infra user matt item prod-jwt-secret
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - staging' --attributes 'JWT secret')" \ | secret-tool store --label='nutrits - staging - JWT secret' service infra user matt item staging-jwt-secret
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - prod' --attributes 'invite code')" \ | secret-tool store --label='nutrits - prod - invite code' service infra user matt item prod-invite-code
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - staging' --attributes 'invite code')" \ | secret-tool store --label='nutrits - staging - invite code' service infra user matt item staging-invite-code
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'api.data.gov api-key' --attributes 'Password')" \ | secret-tool store --label='api.data.gov api-key' service infra user matt item usda-api-key
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - FatSecret' --attributes 'client ID')" \ | secret-tool store --label='nutrits - FatSecret - client ID' service infra user matt item fatsecret-client-id
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - FatSecret' --attributes 'client secret')" \ | secret-tool store --label='nutrits - FatSecret - client secret' service infra user matt item fatsecret-client-secret
