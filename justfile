@@ -2,6 +2,12 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 repo_root := justfile_directory()
 
+# Secret Service collection (KeePassXC's machine.kdbx) that load-secrets writes
+# to. Without an explicit collection, secret-tool stores to the "default" alias,
+# and when no database is open KeePassXC answers that by starting its
+# create-new-database wizard.
+secret_collection := "/org/freedesktop/secrets/collection/machine"
+
 # ---------- Formatting ----------
 
 # Recursively format all Terraform files
@@ -117,15 +123,16 @@ setup-host-for-slowmonster target:
 
 # Load the secrets from the main KeePassXC db into the secret-store
 load-secrets:
-    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits/nutritsdb' --attributes 'Password')" | secret-tool store --label='nutrits/nutritsdb - dbadmin password' service infra user matt item dbadmin-password
-    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - TailScale auth key' --attributes 'Password')" | secret-tool store --label='nutrits - TailScale auth key' service infra user matt item tailscale-auth-key
-    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'grafana - nutrits - loki' --attributes 'Grafana URL')" | secret-tool store --label='grafana - nutrits - loki - Grafana URL' service infra user matt item loki-url
-    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'grafana - nutrits - loki' --attributes 'Username')" | secret-tool store --label='grafana - nutrits - loki - Username' service infra user matt item loki-username
-    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'grafana - nutrits - loki' --attributes 'API key')" | secret-tool store --label='grafana - nutrits - loki - API key' service infra user matt item loki-api-key
-    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - prod' --attributes 'JWT secret')" | secret-tool store --label='nutrits - prod - JWT secret' service infra user matt item prod-jwt-secret
-    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - staging' --attributes 'JWT secret')" | secret-tool store --label='nutrits - staging - JWT secret' service infra user matt item staging-jwt-secret
-    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - prod' --attributes 'invite code')" | secret-tool store --label='nutrits - prod - invite code' service infra user matt item prod-invite-code
-    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - staging' --attributes 'invite code')" | secret-tool store --label='nutrits - staging - invite code' service infra user matt item staging-invite-code
-    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'api.data.gov api-key' --attributes 'Password')" | secret-tool store --label='api.data.gov api-key' service infra user matt item usda-api-key
-    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - FatSecret' --attributes 'client ID')" | secret-tool store --label='nutrits - FatSecret - client ID' service infra user matt item fatsecret-client-id
-    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - FatSecret' --attributes 'client secret')" | secret-tool store --label='nutrits - FatSecret - client secret' service infra user matt item fatsecret-client-secret
+    @busctl --user get-property org.freedesktop.secrets '{{ secret_collection }}' org.freedesktop.Secret.Collection Locked 2>/dev/null | grep -qx 'b false' || { echo "ERROR: {{ secret_collection }} is not available. Open and unlock machine.kdbx in KeePassXC first." >&2; exit 1; }
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits/nutritsdb' --attributes 'Password')" | secret-tool store --collection='{{ secret_collection }}' --label='nutrits/nutritsdb - dbadmin password' service infra user matt item dbadmin-password
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - TailScale auth key' --attributes 'Password')" | secret-tool store --collection='{{ secret_collection }}' --label='nutrits - TailScale auth key' service infra user matt item tailscale-auth-key
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'grafana - nutrits - loki' --attributes 'Grafana URL')" | secret-tool store --collection='{{ secret_collection }}' --label='grafana - nutrits - loki - Grafana URL' service infra user matt item loki-url
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'grafana - nutrits - loki' --attributes 'Username')" | secret-tool store --collection='{{ secret_collection }}' --label='grafana - nutrits - loki - Username' service infra user matt item loki-username
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'grafana - nutrits - loki' --attributes 'API key')" | secret-tool store --collection='{{ secret_collection }}' --label='grafana - nutrits - loki - API key' service infra user matt item loki-api-key
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - prod' --attributes 'JWT secret')" | secret-tool store --collection='{{ secret_collection }}' --label='nutrits - prod - JWT secret' service infra user matt item prod-jwt-secret
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - staging' --attributes 'JWT secret')" | secret-tool store --collection='{{ secret_collection }}' --label='nutrits - staging - JWT secret' service infra user matt item staging-jwt-secret
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - prod' --attributes 'invite code')" | secret-tool store --collection='{{ secret_collection }}' --label='nutrits - prod - invite code' service infra user matt item prod-invite-code
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - staging' --attributes 'invite code')" | secret-tool store --collection='{{ secret_collection }}' --label='nutrits - staging - invite code' service infra user matt item staging-invite-code
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'api.data.gov api-key' --attributes 'Password')" | secret-tool store --collection='{{ secret_collection }}' --label='api.data.gov api-key' service infra user matt item usda-api-key
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - FatSecret' --attributes 'client ID')" | secret-tool store --collection='{{ secret_collection }}' --label='nutrits - FatSecret - client ID' service infra user matt item fatsecret-client-id
+    printf '%s' "$(keepassxc-cli show --yubikey 2 ~/passwords/personal.kdbx 'nutrits - FatSecret' --attributes 'client secret')" | secret-tool store --collection='{{ secret_collection }}' --label='nutrits - FatSecret - client secret' service infra user matt item fatsecret-client-secret
