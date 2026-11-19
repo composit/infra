@@ -86,6 +86,15 @@ resource "aws_iam_policy" "ci_deploy" {
         ]
         Resource = local.ci_cloudfront_distributions
       },
+      # deploy-ui looks up the distribution ID by origin before syncing.
+      # ListDistributions does not support resource-level permissions, so it
+      # must be granted on "*" (it only exposes distribution metadata).
+      {
+        Sid      = "CloudFrontListDistributions"
+        Effect   = "Allow"
+        Action   = ["cloudfront:ListDistributions"]
+        Resource = "*"
+      },
       # Read shared config from SSM (e.g. host instance ID) and the per-env
       # API Gateway URL that the UI build bakes into the bundle as VITE_API_URL
       # (scripts/deploy-ui.sh). Without the /nutrits/*/api-gateway-url grant the
