@@ -89,7 +89,7 @@ loki-build:
     mkdir -p "$BUILD_DIR"
     echo "Building Loki forwarder Lambda..."
     cd "{{ repo_root }}/loki-forwarder"
-    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -tags lambda.norpc -o "$BUILD_DIR/bootstrap" .
+    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -tags lambda.norpc -o "$BUILD_DIR/bootstrap" .
     cd "$BUILD_DIR" && zip -qj loki_forwarder.zip bootstrap && rm bootstrap
     echo "  -> build/loki_forwarder.zip"
 
